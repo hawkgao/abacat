@@ -93,14 +93,17 @@ export function withCumulative(rows) {
   const activity = rows.filter(row => row.active);
   const priced = activity.some(row => row.costUSD != null);
   let accumulated = null;
+  let accumulatedTokens = null;
   let cumulativePartial = false;
   return rows.map(({ active, ...row }) => {
     if (active && row.costUSD != null) accumulated = (accumulated ?? 0) + row.costUSD;
+    if (row.totalTokens != null) accumulatedTokens = (accumulatedTokens ?? 0) + row.totalTokens;
     cumulativePartial ||= row.costPartial;
     // Idle periods must not turn a wholly unpriced estimate into a known zero.
     const knownEmpty = !active && (!activity.length || (priced && !cumulativePartial));
     const cumulativeCost = row.totalTokens == null ? null : accumulated ?? (knownEmpty ? 0 : null);
-    return { ...row, cumulativePartial, cumulativeCost };
+    const cumulativeTokens = row.totalTokens == null ? null : accumulatedTokens;
+    return { ...row, cumulativePartial, cumulativeCost, cumulativeTokens };
   });
 }
 

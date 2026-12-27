@@ -2,8 +2,9 @@
 
 [简体中文](docs/CHANGELOG.zh.md)
 
-## 1.2.4 - 2026-12-27
+## 1.2.5 - 2026-12-27
 
+- Switch the Usage token chart in place between Daily/Hourly bars and a Cumulative area curve (preference saved locally). Usage comparison trends and the mobile trend chart also support a Cumulative mode.
 - Scheduled ledger backups now default to weekly (every 7 days) and keep at most 1 automatic backup. Configure retention and interval via `backup.json` next to the ledger or `AIUSAGE_BACKUP_INTERVAL_DAYS` and `AIUSAGE_BACKUP_KEEP`.
 - Show a Tailscale setup hint and a direct link to the connection guide in Scan on phone. Local dashboards show the command with the current port. QR codes and pairing still require HTTPS.
 

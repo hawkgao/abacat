@@ -392,3 +392,17 @@ test("mobile ranks fold only overflow, retaining signed or pending amounts", () 
   const waiting = [...rows, { totalTokens: null }];
   assert.deepEqual(splitUsageRanks(waiting, 100), { leaders: waiting, tail: [] });
 });
+
+test("accumulateSeries accumulates mobile trend totals while preserving missing gaps", async () => {
+  const { accumulateSeries } = await import("../dashboard/public/mobile-view.mjs");
+  const rows = [
+    { label: "1", totalTokens: 100, costUSD: 1.5, costPartial: false },
+    { label: "2", totalTokens: 0, costUSD: 0, costPartial: false },
+    { label: "3", totalTokens: 50, costUSD: 0.5, costPartial: true },
+    { label: "4", totalTokens: null, costUSD: null, costPartial: true },
+  ];
+  assert.deepEqual(
+    accumulateSeries(rows).map(({ totalTokens, costUSD, costPartial }) => [totalTokens, costUSD, costPartial]),
+    [[100, 1.5, false], [100, 1.5, false], [150, 2, true], [null, null, true]],
+  );
+});

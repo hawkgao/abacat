@@ -148,8 +148,34 @@
   gap: .4rem .75rem;
 }
 
-.plot-heading { flex-wrap: wrap; }
+.plot-heading { flex-wrap: wrap; align-items: center; }
 .plot-heading h2 { flex: none; }
+.plot-mode {
+  display: inline-flex;
+  padding: .1rem;
+  border: 1px solid var(--border);
+  border-radius: .38rem;
+  background: var(--surface-subtle);
+  gap: .1rem;
+}
+.plot-mode button {
+  padding: .12rem .45rem;
+  border: 0;
+  border-radius: .28rem;
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  font-size: .74rem;
+  line-height: 1.35;
+  cursor: pointer;
+}
+.plot-mode button[aria-pressed="true"] {
+  background: var(--surface);
+  color: var(--text);
+  font-weight: 600;
+  box-shadow: 0 1px 2px rgb(0 0 0 / .08);
+}
+.plot-mode button:hover:not([aria-pressed="true"]) { color: var(--text); }
 .plot-value {
   min-width: 0;
   color: var(--muted);
@@ -196,11 +222,14 @@
 .chart-cost-area { fill: var(--metric-cost-fill); }
 path.chart-cost-line { fill: none; stroke: var(--metric-cost); stroke-width: 2; }
 circle.chart-cost-line, .chart-cost-point { fill: var(--metric-cost); }
+.chart-token-area { fill: var(--metric-token-fill); }
+path.chart-token-line { fill: none; stroke: var(--metric-token); stroke-width: 2; }
+circle.chart-token-line, .chart-token-point { fill: var(--metric-token); }
 .chart-token-bar { fill: var(--metric-token-fill); }
 .selected-point .chart-token-bar { fill: var(--metric-token); }
-.chart-cost-point { opacity: 0; }
-.selected-point .chart-cost-point { opacity: 1; }
-.chart-grid, .chart-guide, .chart-cost-line { vector-effect: non-scaling-stroke; }
+.chart-cost-point, .chart-token-point { opacity: 0; }
+.selected-point .chart-cost-point, .selected-point .chart-token-point { opacity: 1; }
+.chart-grid, .chart-guide, .chart-cost-line, .chart-token-line { vector-effect: non-scaling-stroke; }
 .plot-empty { position: absolute; inset: 0; display: grid; place-items: center; color: var(--muted); font-size: .86rem; }
 
 .daily-details { margin-top: .3rem; border-top: 1px solid var(--chart-grid); }

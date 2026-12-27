@@ -58,6 +58,7 @@
   vector-effect: non-scaling-stroke;
 }
 .trend-chart-dot { fill: #102920; stroke: var(--trend-ink); stroke-width: 1.7; }
+.trend-chart[data-mode="cumulative"] .trend-chart-dot { fill: var(--surface); }
 .trend-chart-halo { fill: var(--trend-ink); opacity: .14; }
 .trend-chart-plot [tabindex="-1"] :is(.trend-chart-halo, .trend-chart-dot.dense) { display: none; }
 .trend-chart-plot [tabindex="0"] :is(.trend-chart-bar, .trend-chart-dot, .trend-chart-gap) { fill: var(--trend-ink); }

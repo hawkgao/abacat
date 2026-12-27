@@ -120,6 +120,23 @@ const color = i => palette[i % palette.length];
 const fraction = (value, total) => total > 0 && value != null ? value / total : null;
 const percent = share => share == null ? "—" : (share * 100).toFixed(1) + "%";
 
+export function accumulateSeries(series) {
+  let totalTokens = null;
+  let costUSD = null;
+  let costPartial = false;
+  return series.map((item) => {
+    if (item.totalTokens != null) totalTokens = (totalTokens ?? 0) + item.totalTokens;
+    if (item.costUSD != null) costUSD = (costUSD ?? 0) + item.costUSD;
+    costPartial ||= Boolean(item.costPartial);
+    return {
+      ...item,
+      totalTokens: item.totalTokens == null ? null : totalTokens,
+      costUSD: item.totalTokens == null ? null : costUSD,
+      costPartial,
+    };
+  });
+}
+
 export function createMobileView({ screen, sheet, state: s, t, api, language, clearSessionFilter, openSessions, preview }) {
   const localId = id => preview ? "mobile-preview-" + id : id;
   const overviewCache = ".summary > .cache-summary";
@@ -339,15 +356,17 @@ export function createMobileView({ screen, sheet, state: s, t, api, language, cl
 
   function plot() {
     const metric = s[metricName()];
+    const cumulative = !s.ambient && s.trendMode === "cumulative";
     const today = s.period === "today";
     const hourly = s.period === "24h" || today;
-    const series = today ? todayTrend(data.scope, timezone(), language(), s.report.today)
+    const rawSeries = today ? todayTrend(data.scope, timezone(), language(), s.report.today)
       : hourly ? hourlyTrend(data.scope, timezone(), language())
       : dailyTrend(data.scope, s.report.today, language(), range());
-    if (s.outdated && !hourly) series.at(-1).label = monthDay(s.report.today);
+    if (s.outdated && !hourly) rawSeries.at(-1).label = monthDay(s.report.today);
+    const series = cumulative ? accumulateSeries(rawSeries) : rawSeries;
     const box = el("div", "chart-slot");
     if (series.some(item => item[metric] != null)) {
-      box.append(createTrendChart({ series, metric, ambient: s.ambient, locale: language() }));
+      box.append(createTrendChart({ series, metric, ambient: s.ambient, cumulative, locale: language() }));
     } else {
       const text = hourly && !series.some(item => item.totalTokens != null)
         ? t("所选设备暂无完整的小时数据。", "Hourly data unavailable for this selection.")
@@ -362,9 +381,14 @@ export function createMobileView({ screen, sheet, state: s, t, api, language, cl
       : s.outdated ? snapshotDate()
       : today ? t("今日趋势", "Today’s trend") : hourly ? t("近 24 小时趋势", "24-hour trend")
       : t(`近 ${range()} 天趋势`, `${range()}-day trend`);
+    const cumToggle = named(
+      pressed(control("trendMode", cumulative ? "period" : "cumulative", "plot-cum-toggle", t("累计", "Cum.")), cumulative),
+      t("累计趋势", "Cumulative trend"),
+    );
     return el("section", metric === "costUSD" ? "plot is-cost" : "plot",
       el("div", "split", el("h2", "", adjust(title)),
-        toggle("metric", { totalTokens: t("Token", "Tokens"), costUSD: t("费用", "Cost") }, metric)),
+        el("div", "plot-controls", cumToggle,
+          toggle("metric", { totalTokens: t("Token", "Tokens"), costUSD: t("费用", "Cost") }, metric))),
       box);
   }
 

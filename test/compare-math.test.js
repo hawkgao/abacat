@@ -164,3 +164,19 @@ test("CSV escapes quotes and neutralizes formulas in untrusted labels", () => {
   assert.equal(csvCell(-3), '"-3"');
   assert.equal(csvCell(null), '""');
 });
+
+test("cumulative view accumulates tokens and requests across buckets without averaging", () => {
+  const source = device("one", [
+    [0, tool("a", { A: 100 }, { requests: 2 })],
+    [2, tool("a", { A: 50 }, { requests: 1 })],
+    [7, tool("a", { A: 200 }, { requests: 4 })],
+  ]);
+  const daily = report(8, [source], { mode: "device", metric: "tokens", view: "cumulative", bucket: "day" });
+  assert.deepEqual(daily.list[0].series, [100, 100, 150, 150, 150, 150, 150, 350]);
+
+  const weekly = report(8, [source], { mode: "device", metric: "tokens", view: "cumulative", bucket: "week" });
+  assert.deepEqual(weekly.list[0].series, [100, 350]);
+
+  const calls = report(8, [source], { mode: "device", metric: "calls", view: "cumulative", bucket: "week" });
+  assert.deepEqual(calls.list[0].series, [2, 7]);
+});

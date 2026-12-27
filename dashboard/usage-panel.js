@@ -89,11 +89,13 @@ function chartTicks(min, max, tokens) {
 }
 
 function usageGraph(rows, field, format, selected) {
-  const tokens = field === "totalTokens";
+  const tokens = field === "totalTokens" || field === "cumulativeTokens";
+  const bars = field === "totalTokens";
   const key = tokens ? "token" : "cost";
+  const modeAttr = tokens ? ` data-token-mode="${bars ? "daily" : "cumulative"}"` : "";
   const values = rows.map((row) => row[field]);
   const numbers = values.filter(Number.isFinite);
-  const label = `id="${key}-chart" class="usage-chart" role="img" aria-labelledby="${key}-chart-title" aria-describedby="daily-chart-help" tabindex="0"`;
+  const label = `id="${key}-chart" class="usage-chart"${modeAttr} role="img" aria-labelledby="${key}-chart-title" aria-describedby="daily-chart-help" tabindex="0"`;
   if (!numbers.length) return { empty: true, markup: `<svg ${label} hidden></svg>` };
   const { low, high, step } = chartTicks(Math.min(0, ...numbers), Math.max(0, ...numbers), tokens);
   const y = (value) => Math.round((high - value / step) * chartHeight / (high - low));
@@ -108,33 +110,34 @@ function usageGraph(rows, field, format, selected) {
     return `<path class="chart-grid" d="M0 ${y(value)}H${chartWidth}"/>`;
   }).join("");
   const markers = [];
-  const costSegments = [];
+  const lineSegments = [];
   let segment = [];
   for (const [i, row] of rows.entries()) {
     const value = row[field];
     const present = Number.isFinite(value);
     const coordinates = present ? [x(i), y(value)] : null;
     let mark = "";
-    if (coordinates && tokens) {
+    if (coordinates && bars) {
       const width = Math.min(34, Math.round(cell * 0.66));
       mark = `<rect class="chart-token-bar" x="${x(i) - Math.floor(width / 2)}" y="${Math.min(zero, y(value))}" width="${width}" height="${Math.max(1, Math.abs(zero - y(value)))}" rx="2"/>`;
     } else if (coordinates) {
       segment.push(coordinates);
-      mark = `<circle class="chart-cost-point" cx="${coordinates[0]}" cy="${coordinates[1]}" r="3"/>`;
+      mark = `<circle class="chart-${key}-point" cx="${coordinates[0]}" cy="${coordinates[1]}" r="3"/>`;
     } else if (segment.length) {
-      costSegments.push(segment);
+      lineSegments.push(segment);
       segment = [];
     }
     const hour = row.hour ? ` data-hour="${escapeHTML(row.hour)}"` : "";
-    markers.push(`<g data-chart-index="${i}"${hour} data-date="${escapeHTML(row.date)}" data-cost="${escapeHTML(format.cost(row.cumulativeCost))}" data-tokens="${escapeHTML(format.exact(row.totalTokens))}"${row.cumulativeCost != null && row.cumulativePartial ? ' data-partial="true"' : ""}${i === selected ? ' class="selected-point"' : ""}>${mark}</g>`);
+    const tokenValue = field === "cumulativeTokens" ? row.cumulativeTokens : row.totalTokens;
+    markers.push(`<g data-chart-index="${i}"${hour} data-date="${escapeHTML(row.date)}" data-cost="${escapeHTML(format.cost(row.cumulativeCost))}" data-tokens="${escapeHTML(format.exact(tokenValue))}"${row.cumulativeCost != null && row.cumulativePartial ? ' data-partial="true"' : ""}${i === selected ? ' class="selected-point"' : ""}>${mark}</g>`);
   }
-  if (segment.length) costSegments.push(segment);
-  const pricePaths = costSegments.map((points) => {
+  if (segment.length) lineSegments.push(segment);
+  const linePaths = lineSegments.map((points) => {
     const [firstX] = points[0];
     const [lastX] = points.at(-1);
     const line = points.map((point, index) => `${index ? "L" : "M"}${point.join(" ")}`).join("");
-    return points.length === 1 ? `<circle class="chart-cost-line" cx="${firstX}" cy="${points[0][1]}" r="2.5"/>`
-      : `<path class="chart-cost-area" d="${line}L${lastX} ${zero}H${firstX}Z"/><path class="chart-cost-line" d="${line}"/>`;
+    return points.length === 1 ? `<circle class="chart-${key}-line" cx="${firstX}" cy="${points[0][1]}" r="2.5"/>`
+      : `<path class="chart-${key}-area" d="${line}L${lastX} ${zero}H${firstX}Z"/><path class="chart-${key}-line" d="${line}"/>`;
   }).join("");
   const last = rows.length - 1;
   const ticksX = trendTickIndices(rows.length, { hours: rows[0].hour ? rows.map(row => row.hour) : undefined });
@@ -148,7 +151,7 @@ function usageGraph(rows, field, format, selected) {
   // Only the data layer stretches. Both axes use the surrounding page's font metrics.
   const scale = `<div class="chart-scale" aria-hidden="true">${ticks.join("")}</div>`;
   const guide = `<line class="chart-guide" x1="${x(selected)}" x2="${x(selected)}" y1="0" y2="${chartHeight}"/>`;
-  const series = `<svg viewBox="0 0 ${chartWidth} ${chartHeight}" preserveAspectRatio="none">${grid}${pricePaths}${markers.join("")}${guide}</svg>`;
+  const series = `<svg viewBox="0 0 ${chartWidth} ${chartHeight}" preserveAspectRatio="none">${grid}${linePaths}${markers.join("")}${guide}</svg>`;
   return { empty: false, markup: `${scale}<svg ${label}>${series}${dates}</svg>` };
 }
 
@@ -274,7 +277,7 @@ function rankPanel(id, items, format, kind, tokens) {
   };
 }
 
-function renderUsagePanel(result, { language = "en", device = "", preset = "", readonly = false } = {}) {
+function renderUsagePanel(result, { language = "en", device = "", preset = "", readonly = false, tokenMode = "daily" } = {}) {
   if (!templates.has(language)) language = "en";
   const { sources, from = result.date, to = result.date, today = to, autoRefreshSeconds = 0 } = result;
   const { timezone, lastSync } = result;
@@ -334,8 +337,9 @@ function renderUsagePanel(result, { language = "en", device = "", preset = "", r
   const modelNotice = incompleteModels ? (modelsByTokens.length
     ? t("部分 Token 缺少模型明细。", "Some tokens lack model details.")
     : t("暂无模型 Token 明细。", "No model token details available.")) : "";
+  const cumulativeTokens = tokenMode === "cumulative";
   const costGraph = usageGraph(rows, "cumulativeCost", format, selected);
-  const tokenGraph = usageGraph(rows, "totalTokens", format, selected);
+  const tokenGraph = usageGraph(rows, cumulativeTokens ? "cumulativeTokens" : "totalTokens", format, selected);
   const recent = rows[selected];
   const synchronized = time(lastSync);
   const single = from === to;
@@ -369,8 +373,17 @@ function renderUsagePanel(result, { language = "en", device = "", preset = "", r
     }) },
     "cost-chart": { replacement: costGraph.markup },
     "token-chart": { replacement: tokenGraph.markup },
+    "token-mode": { attrs: { hidden: tokenGraph.empty } },
+    "token-mode-daily": {
+      attrs: { "aria-pressed": String(!cumulativeTokens) },
+      ...(hourStarts ? { content: t("每小时", "Hourly") } : {}),
+    },
+    "token-mode-cumulative": { attrs: { "aria-pressed": String(cumulativeTokens) } },
+    ...(cumulativeTokens ? {
+      "token-chart-title": { content: t("累计 Token", "Cumulative tokens") },
+    } : {}),
     ...(hourStarts ? {
-      "token-chart-title": { content: t("每小时 Token", "Hourly tokens") },
+      ...(!cumulativeTokens ? { "token-chart-title": { content: t("每小时 Token", "Hourly tokens") } } : {}),
       "daily-label": { content: t("每小时明细", "Hourly breakdown") },
       "breakdown-period": { content: t("小时", "Hour") },
       "daily-chart-help": { content: t("用左右方向键查看不同小时，或展开每小时明细。",
@@ -382,7 +395,7 @@ function renderUsagePanel(result, { language = "en", device = "", preset = "", r
     "token-chart-empty": { attrs: { hidden: !tokenGraph.empty },
       content: hourStarts ? t("暂无小时数据", "Hourly data unavailable") : undefined },
     "cost-chart-value": { attrs: { hidden: costGraph.empty }, content: costGraph.empty ? "" : `${periodLabel(recent)} · ${withCost(recent.cumulativeCost, recent.cumulativePartial)}` },
-    "token-chart-value": { attrs: { hidden: tokenGraph.empty }, content: tokenGraph.empty ? "" : `${periodLabel(recent)} · ${escapeHTML(exact(recent.totalTokens))}` },
+    "token-chart-value": { attrs: { hidden: tokenGraph.empty }, content: tokenGraph.empty ? "" : `${periodLabel(recent)} · ${escapeHTML(exact(cumulativeTokens ? recent.cumulativeTokens : recent.totalTokens))}` },
     "daily-details": { attrs: { hidden: latest < 0 } },
     "daily-rows": { content: latest < 0 ? "" : rows.map((row) =>
       `<tr><th scope="row">${periodLabel(row, true)}</th><td>${escapeHTML(exact(row.totalTokens))}</td>` +

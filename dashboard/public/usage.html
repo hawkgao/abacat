@@ -72,6 +72,10 @@
             <figure class="usage-plot token-plot">
               <figcaption class="plot-heading">
                 <h2 id="token-chart-title" data-en="Daily tokens">每日 Token</h2>
+                <div id="token-mode" class="plot-mode" role="group" aria-label="Token 展示方式" data-en-aria-label="Token chart mode">
+                  <button type="button" id="token-mode-daily" data-token-mode="daily" aria-pressed="true" data-en="Daily">每日</button>
+                  <button type="button" id="token-mode-cumulative" data-token-mode="cumulative" aria-pressed="false" data-en="Cumulative">累计</button>
+                </div>
                 <span id="token-chart-value" class="plot-value"></span>
               </figcaption>
               <div class="plot-body">

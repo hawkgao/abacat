@@ -32,12 +32,17 @@ export function createUsageView(deps) {
   let cache = initialCache;
   let cacheModule;
   let sessionOrigin = usageOrigin;
+  let tokenMode = "daily";
+  try {
+    if (localStorage.getItem("abacat-token-mode") === "cumulative") tokenMode = "cumulative";
+  } catch {}
   const cacheContext = { api, language, t };
   cache?.connect(cacheContext, openCacheSessions);
 
   function usagePath(device, locale) {
     const params = new URLSearchParams({ format: "panel", lang: locale, ...dateFilter.value });
     if (device) params.set("device", device);
+    if (tokenMode === "cumulative") params.set("tokenMode", "cumulative");
     return `/usage?${params}`;
   }
 
@@ -318,6 +323,13 @@ export function createUsageView(deps) {
       setDateForm(false);
       return loadUsage({ preset: control.dataset.preset });
     }
+    if (control.dataset.tokenMode) {
+      const next = control.dataset.tokenMode === "cumulative" ? "cumulative" : "daily";
+      if (next === tokenMode) return;
+      tokenMode = next;
+      try { localStorage.setItem("abacat-token-mode", tokenMode); } catch {}
+      return loadUsage();
+    }
     switch (control.id) {
       case "date-custom": if (!pending) setDateForm(byId("custom-dates").hidden); break;
       case "date-previous": stepUsage(-1); break;
@@ -387,8 +399,10 @@ export function createUsageView(deps) {
       const estimate = cost === "—" ? t("未知", "unknown")
         : partial === "true" ? `${cost}${t("（已知部分）", " (known costs only)")}` : cost;
       const total = tokens === "—" ? t("未知", "unknown") : tokens;
-      byId("chart-announcement").textContent = t(`${period}，累计估算 ${estimate}，Token ${total}`,
-        `${period}, cumulative estimate ${estimate}, tokens ${total}`);
+      const cumulative = byId("token-chart")?.dataset.tokenMode === "cumulative";
+      byId("chart-announcement").textContent = cumulative
+        ? t(`${period}，累计估算 ${estimate}，累计 Token ${total}`, `${period}, cumulative estimate ${estimate}, cumulative tokens ${total}`)
+        : t(`${period}，累计估算 ${estimate}，Token ${total}`, `${period}, cumulative estimate ${estimate}, tokens ${total}`);
     }
   }
 

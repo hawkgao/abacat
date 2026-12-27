@@ -123,8 +123,9 @@ function bindPoints(root, groups, series, summaries) {
   });
 }
 
-export function createTrendChart({ series, metric, ambient, locale }) {
+export function createTrendChart({ series, metric, ambient, cumulative = false, locale }) {
   const cost = metric === "costUSD";
+  const curve = ambient || cumulative;
   const dense = series.length > 7;
   const last = series.length - 1;
   const ticks = series.length === 24 ? [0, 6, 12, 18, 23]
@@ -132,12 +133,14 @@ export function createTrendChart({ series, metric, ambient, locale }) {
   const zh = locale === "zh-CN";
   const root = document.createElement("div");
   root.className = "trend-chart";
-  root.dataset.mode = ambient ? "ambient" : "bars";
+  root.dataset.mode = ambient ? "ambient" : cumulative ? "cumulative" : "bars";
   root.dataset.metric = metric;
   const numbers = series.map((item) => item[metric]).filter(Number.isFinite);
   const scale = ambient ? { y: lineScale(numbers) } : barScale(numbers, cost);
   const plot = svg("svg", { role: "group", class: "trend-chart-plot",
-    "aria-label": zh ? (cost ? "费用估算趋势" : "Token 用量趋势") : (cost ? "Estimated cost trend" : "Token trend") });
+    "aria-label": zh
+      ? (cumulative ? (cost ? "累计费用估算趋势" : "累计 Token 用量趋势") : (cost ? "费用估算趋势" : "Token 用量趋势"))
+      : (cumulative ? (cost ? "Cumulative cost trend" : "Cumulative token trend") : (cost ? "Estimated cost trend" : "Token trend")) });
   if (!ambient) {
     const axis = document.createElement("div");
     axis.className = "trend-chart-scale";
@@ -160,10 +163,11 @@ export function createTrendChart({ series, metric, ambient, locale }) {
     x: cell * (spread ? i : i + 0.5),
     y: Number.isFinite(item[metric]) ? scale.y(item[metric]) : null,
   }));
-  if (ambient) addCurve(plot, points);
+  if (curve) addCurve(plot, points);
   const summaries = series.map((item) => {
     const tokens = Number.isFinite(item.totalTokens) ? compact(item.totalTokens, 4) : "—";
-    return `${tokens} ${zh ? "Token · 估算" : "tokens · Est."} ${estimate(item)}`;
+    const prefix = cumulative ? (zh ? "累计 " : "Cum. ") : "";
+    return `${prefix}${tokens} ${zh ? "Token · 估算" : "tokens · Est."} ${estimate(item)}`;
   });
   const groups = points.map(({ x, y }, i) => {
     const item = series[i];
@@ -172,7 +176,7 @@ export function createTrendChart({ series, metric, ambient, locale }) {
     if (y == null) {
       group.append(svg("rect", { class: "trend-chart-gap", x: x + "%", y: "96%",
         transform: "translate(-3 0)", width: 6, height: 1.5 }));
-    } else if (ambient) {
+    } else if (curve) {
       const position = { cx: x + "%", cy: y + "%" };
       const hidden = dense && (points[i - 1]?.y != null || points[i + 1]?.y != null);
       group.append(svg("circle", { ...position, class: "trend-chart-halo", r: 10 }),
@@ -193,7 +197,7 @@ export function createTrendChart({ series, metric, ambient, locale }) {
       group.append(label);
     }
     // The two endpoints sit on the edge of the ambient plot. Include its padding in their tap targets.
-    if (spread && (i === 0 || i === last)) {
+    if (ambient && spread && (i === 0 || i === last)) {
       group.append(svg("rect", { x: i ? "100%" : "-1em", width: "1em", height: "100%", fill: "transparent" }));
     }
     const left = Math.max(0, x - cell / 2);

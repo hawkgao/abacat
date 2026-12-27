@@ -187,6 +187,25 @@ button.adjust { min-height: 2.4rem; gap: .26rem; text-align: left; }
 .segmented button { flex: 1; min-height: 2rem; font-size: .88rem; border-radius: .48rem; color: var(--muted); }
 .plot .segmented { flex: none; background: color-mix(in srgb, var(--line) 65%, var(--surface)); }
 .plot.is-cost .segmented { background: var(--metric-cost-fill); }
+.plot-controls { display: inline-flex; align-items: center; gap: .35rem; flex: none; }
+.plot .plot-cum-toggle {
+  flex: none;
+  min-width: 2.9rem;
+  min-height: 2.05rem;
+  padding-inline: .65rem;
+  border-radius: .6rem;
+  background: color-mix(in srgb, var(--line) 65%, var(--surface));
+  color: var(--muted);
+  font-size: var(--font-caption);
+  white-space: nowrap;
+}
+.plot .plot-cum-toggle[aria-pressed="true"] {
+  background: var(--surface);
+  color: var(--metric-token);
+  font-weight: 600;
+  box-shadow: 0 1px 2px rgb(0 0 0 / .08), inset 0 0 0 1px var(--line);
+}
+.plot.is-cost .plot-cum-toggle[aria-pressed="true"] { color: var(--metric-cost); }
 .plot .segmented button { min-width: 2.85rem; min-height: 1.65rem; font-size: var(--font-caption); padding-inline: .45rem; }
 .segmented [aria-pressed="true"] {
   background: var(--surface);

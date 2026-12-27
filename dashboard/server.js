@@ -729,8 +729,9 @@ function createServer({ dataDir, origin, revision = null, trustedProxy = false, 
         const { renderUsagePanel } = require("./usage-panel.js");
         const language = url.searchParams.get("lang") === "zh-CN" ? "zh-CN" : "en";
         const device = url.searchParams.get("device") ?? "";
+        const tokenMode = url.searchParams.get("tokenMode") === "cumulative" ? "cumulative" : "daily";
         result = renderUsagePanel(result, {
-          language, device, preset: url.searchParams.get("preset") ?? "", readonly: isGuest,
+          language, device, preset: url.searchParams.get("preset") ?? "", readonly: isGuest, tokenMode,
         });
       } else if (isGuest && reader === "usage" && format !== "compare" && Array.isArray(result.sources)) {
         result = { ...result, sources: result.sources.filter((source) => !source.hidden) };

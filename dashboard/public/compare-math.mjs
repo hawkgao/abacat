@@ -206,6 +206,13 @@ export function comparison(report, state, labels, locale) {
         active: p.active, totalTokens: p.measured ? 0 : null, costUSD: p.value, costPartial: p.partial,
       }));
       row.curve = withCumulative(costs).map(p => p.cumulativeCost);
+    } else if (state.view === "cumulative") {
+      let accumulated = null;
+      row.curve = periods.map((p) => {
+        if (!p.measured) return null;
+        if (p.value != null) accumulated = (accumulated ?? 0) + p.value;
+        return accumulated;
+      });
     } else {
       row.curve = periods.map(p => p.value == null ? null : p.value / p.size);
     }

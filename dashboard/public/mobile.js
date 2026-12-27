@@ -7,6 +7,7 @@ function mobileState() {
     tools: { preset: "30d", device: "", agent: "", tab: "mcpServers" },
     rank: preference("rank", ["agent", "model"], "agent"),
     period: preference("trend", ["today", "24h", "7d", "30d"], "today"),
+    trendMode: preference("trendMode", ["period", "cumulative"], "period"),
     metric: "totalTokens", displayMetric: "totalTokens", ambient: false,
     report: null, outdated: false, error: "", offline: !navigator.onLine, wakeFailed: false,
   };
@@ -220,6 +221,11 @@ function createMobileDashboard({ main, path, state, api, t, language, notify, is
         break;
       case "select": state.selected = state.selected === value ? null : value; break;
       case "metric": case "displayMetric": state[key] = value; break;
+      case "trendMode":
+        if (state.trendMode === value) return;
+        state.trendMode = value;
+        if (!preview) savePreference("trendMode", value);
+        break;
       case "rank":
         closeSheet();
         state.rank = value;

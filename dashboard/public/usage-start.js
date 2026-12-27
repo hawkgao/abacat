@@ -1,6 +1,6 @@
 function controlKey(element) {
   if (element.id) return "#" + CSS.escape(element.id);
-  const keys = ["deviceAction", "deviceId", "preset", "copyCommand", "sessionEntry", "sessionId", "sessionPlatform"];
+  const keys = ["deviceAction", "deviceId", "preset", "tokenMode", "copyCommand", "sessionEntry", "sessionId", "sessionPlatform"];
   return keys.filter((key) => element.dataset[key] !== undefined).map((key) => {
     const attribute = key.replace(/[A-Z]/g, (character) => "-" + character.toLowerCase());
     return "[data-" + attribute + '="' + CSS.escape(element.dataset[key]) + '"]';
@@ -163,6 +163,7 @@ export async function startDashboard(requests, appearance, { prepare, dateFilter
     const request = pending = new AbortController();
     const range = new URLSearchParams(dateFilter.value);
     if (usageDevice.value) range.set("device", usageDevice.value);
+    try { if (localStorage.getItem("abacat-token-mode") === "cumulative") range.set("tokenMode", "cumulative"); } catch {}
     path = "/usage?format=panel&lang=" + language + "&" + range;
     try {
       const result = await api(path, { signal: request.signal });

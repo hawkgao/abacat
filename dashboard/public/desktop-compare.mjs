@@ -248,8 +248,11 @@ export function createDesktopCompare(deps) {
       title="${esc(r.name)}"><i class="keymark c${r.index}"></i><span>${esc(r.name)}</span></button>`
       )
       .join("");
+    const views = state.metric === "cost"
+      ? { amount: t("累计", "Cumulative"), share: t("占比", "Share") }
+      : { amount: t("用量", "Amount"), cumulative: t("累计", "Cumulative"), share: t("占比", "Share") };
     return `<section class="card trend"><div class="bar sectiontop"><div class="row"><h2>${t("用量趋势", "Trend")}</h2>${help()}</div>
-      <div class="group">${seg("view", t("趋势指标", "Chart mode"), { amount: t("用量", "Amount"), share: t("占比", "Share") }, state.view, "small")}${bucket}</div></div>
+      <div class="group">${seg("view", t("趋势指标", "Chart mode"), views, state.view, "small")}${bucket}</div></div>
       <div class="legend">${legend}<div class="legendtools">${state.pins ? act("reset", icon("reset") + t("恢复默认", "Reset"), "quiet") : ""}
       ${act("choose", icon("plus") + t("选择对比", "Choose"), "add")}</div></div>
       <div class="plot"></div><div class="insight">${insight()}</div></section>`;
@@ -444,8 +447,8 @@ export function createDesktopCompare(deps) {
       t("计算方式", "Calculation details"),
       `<div class="guide">
       <h3>${t("趋势与占比", "Trends and shares")}</h3><p>${t(
-        "今天和昨天按小时显示，其他日期按天显示。请求数仅按天汇总。费用从所选时段起累计。按周从结束日期往前每 7 天分组，按月使用自然月，Token 和请求数取日均。占比按组内全部已知用量计算，选择折线或搜索明细不改变分母。",
-        "Today and yesterday show hourly data. Other dates and requests use daily totals. Cost accumulates from the start of the range. Weeks count back from the end date. Weeks and calendar months show daily averages for tokens and requests. Shares use each bucket’s known usage, even when lines are hidden."
+        "今天和昨天按小时显示，其他日期按天显示。请求数仅按天汇总。费用从所选时段起累计；Token 与请求数可切至「累计」查看累加曲线。按周从结束日期往前每 7 天分组，按月使用自然月，非累计模式下 Token 和请求数取日均。占比按组内全部已知用量计算，选择折线或搜索明细不改变分母。",
+        "Today and yesterday show hourly data. Other dates and requests use daily totals. Cost accumulates from the start of the range; switch tokens or requests to Cumulative for running totals. Weeks count back from the end date. In non-cumulative mode, weeks and calendar months show daily averages for tokens and requests. Shares use each bucket’s known usage, even when lines are hidden."
       )}</p>
       <h3>${t("日均与占比变化", "Growth and share change")}</h3><p>${data.note}</p><p>${t(
         "单日不显示日均增幅。2 至 13 天与上一等长时段比较，满 14 天时比较首、末各 7 天。日均增幅为相对变化，占比变化用百分点表示。前期为零且本期有用量时标为「新增」。",
@@ -621,8 +624,10 @@ export function createDesktopCompare(deps) {
       refreshTable();
     };
     const share = state.view === "share";
+    const cumulative = state.view === "cumulative" || (state.metric === "cost" && !share);
     const metric = { tokens: t("Token", "tokens"), cost: "USD", calls: t("请求数", "requests") }[state.metric];
-    const unit = share ? t("占比", "Share") : state.metric === "cost" ? t("累计 USD", "Cum. USD")
+    const unit = share ? t("占比", "Share")
+      : cumulative ? (state.metric === "cost" ? t("累计 USD", "Cum. USD") : t("累计 ", "Cum. ") + metric)
       : (state.bucket === "day" ? "" : t("日均 ", "Avg. daily ")) + metric;
     const plot = results.querySelector(".plot");
     if (shown.some((r) => r.series.some(Number.isFinite))) {
@@ -686,6 +691,7 @@ export function createDesktopCompare(deps) {
         break;
       case "compare-metric":
         state.metric = el.value;
+        if (state.metric === "cost" && state.view === "cumulative") state.view = "amount";
         if (!state.pins) state.focus = null;
         break;
       case "compare-bucket":

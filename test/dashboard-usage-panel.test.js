@@ -271,3 +271,16 @@ test("an empty usage panel keeps the next actions available without synthetic pl
   assert.match(modelPanel(markup), /id="model-comparison"[^>]* hidden/);
   assert.doesNotMatch(markup, /data-chart-index=/);
 });
+
+test("usage panel renders cumulative token curves when tokenMode is cumulative", () => {
+  const { markup } = renderUsagePanel(results, { language: "zh-CN", tokenMode: "cumulative" });
+  assert.match(markup, /id="token-chart-title">累计 Token<\/h2>/);
+  assert.match(markup, /id="token-mode-daily"[^>]*aria-pressed="false"/);
+  assert.match(markup, /id="token-mode-cumulative"[^>]*aria-pressed="true"/);
+  assert.match(markup, /id="token-chart"[^>]*data-token-mode="cumulative"/);
+  assert.match(markup, /class="chart-token-line" d="M[\d ]+(?:L[\d ]+)+"/);
+  assert.doesNotMatch(markup, /class="chart-token-bar"/);
+  assert.match(markup, /id="token-chart-value"[^>]*>12\/10 · 76<\/span>/);
+  assert.match(markup, /data-date="2026-12-08"[^>]*data-tokens="80"/);
+  assert.match(markup, /data-date="2026-12-10"[^>]*data-tokens="76"/);
+});
