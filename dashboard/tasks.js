@@ -1,7 +1,7 @@
 "use strict";
 
 const { localDay, usagePeriod } = require("./data.js");
-const { dayBounds } = require("../lib/ledger-query.js");
+const { dayBounds, summarizeHour } = require("../lib/ledger-query.js");
 const { readSessions } = require("./sessions.js");
 const { openLedger } = require("../lib/ledger-store.js");
 const { readLocalTasks } = require("../lib/task-history.js");
@@ -119,7 +119,7 @@ function buildRows(sel, sessions, meta, overrides) {
       if (!info || !info.turnsKnown || info.turns == null) { turnsKnown = false; break; }
       rounds += info.turns;
     }
-    const tokens = group.members.reduce((sum, session) => sum + (Number.isFinite(session.totalTokens) ? session.totalTokens : 0), 0);
+    const { totalTokens: tokens, costUSD, costPartial } = summarizeHour(group.members);
     const lastActive = group.members.reduce((max, session) => Math.max(max, session.lastActive ?? 0), 0);
     const category = overrides.categories.has(group.rootKey) ? overrides.categories.get(group.rootKey)
       : Number.isInteger(root.category) ? root.category : OTHER;
@@ -133,7 +133,7 @@ function buildRows(sel, sessions, meta, overrides) {
       projectDetail: root.project ? root.projectDetail : "工作目录不明确",
       deviceId: root.deviceId ?? group.members[0].deviceId ?? null,
       agentId: root.source ?? group.members[0].agentId ?? null,
-      category, rounds: turnsKnown ? rounds : null, tokens, lastActive,
+      category, rounds: turnsKnown ? rounds : null, tokens, costUSD, costPartial, lastActive,
       rawCount: group.members.length, main: true, missing: false,
     });
   }
@@ -283,7 +283,7 @@ function adminReport(params, options = {}) {
       deviceId: row.deviceId, deviceName: deviceNames.get(row.deviceId) ?? row.deviceId,
       agentId: row.agentId, agentName: agentNames.get(row.agentId) ?? row.agentId,
       category: row.category, rounds: row.rounds, tokens: row.tokens, lastActive: row.lastActive,
-      rawCount: row.rawCount,
+      costUSD: row.costUSD, costPartial: row.costPartial, rawCount: row.rawCount,
     })).sort((a, b) => b.lastActive - a.lastActive || a.id.localeCompare(b.id)),
   };
 }

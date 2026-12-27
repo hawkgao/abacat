@@ -137,6 +137,31 @@ export function startDashboard(requests, appearance, startup = {}) {
     }
   }
 
+  // Read only the active view. Collection, price updates and source scans have separate actions.
+  byId("main").addEventListener("click", async (event) => {
+    const control = event.target.closest("[data-page-refresh]");
+    if (!control || control.disabled) return;
+    const view = control.closest(".page");
+    if (view.hidden || !authenticated) return;
+    const version = routeVersion;
+    const page = pages.get(view.id);
+    control.disabled = true;
+    control.setAttribute("aria-busy", "true");
+    try {
+      const updated = page ? await page.refresh() : await runAction("renderManagement", view);
+      if (version !== routeVersion || !authenticated || updated == null) return;
+      if (updated) notify(t("已刷新。", "Refreshed."));
+      else notify(t("刷新失败，请重试。", "Refresh failed. Try again."), true);
+    } catch (error) {
+      if (version === routeVersion && authenticated) {
+        notify(issue(error, t("刷新失败，请重试。", "Refresh failed. Try again.")), true);
+      }
+    } finally {
+      control.disabled = false;
+      control.removeAttribute("aria-busy");
+    }
+  });
+
   byId("logout").addEventListener("click", async (event) => {
     const element = event.currentTarget;
     element.disabled = true;

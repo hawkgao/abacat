@@ -545,10 +545,12 @@ export function createManagement({ api, appendCopy, button, issue, node, notify,
         if (!devices.length) grid.append(node("li", "empty", t("暂无设备。", "No devices yet.")));
         errorLine.hidden = true;
         if (key === "refresh") notify(t("设备已刷新。", "Devices refreshed."));
+        return true;
       } catch (error) {
         if (!current() || error.status === 401) return;
         errorLine.textContent = issue(error, t("无法加载设备，请刷新重试。", "Couldn't load devices. Refresh to retry."));
         errorLine.hidden = false;
+        return false;
       } finally {
         control.textContent = label;
         for (const item of controls.values()) item.disabled = false;
@@ -676,8 +678,10 @@ export function createManagement({ api, appendCopy, button, issue, node, notify,
       if (request !== version || view.hidden) return;
       if (sources) sourceControls.render(container, result, view);
       else renderTokens(container, result, view);
-      await devicesReady;
-      if (request === version && !view.hidden) view.dataset.ready = view.id;
+      const devicesLoaded = await devicesReady;
+      if (request !== version || view.hidden) return;
+      view.dataset.ready = view.id;
+      return sources || devicesLoaded;
     } catch (error) {
       if (request !== version || view.hidden || error.status === 401) return;
       const callout = node("div", "callout");
@@ -685,6 +689,7 @@ export function createManagement({ api, appendCopy, button, issue, node, notify,
       message.setAttribute("role", "alert");
       callout.append(message, action(t("重试", "Retry"), () => render(view)));
       container.replaceChildren(callout);
+      return false;
     } finally {
       if (request === version) loading = undefined;
     }

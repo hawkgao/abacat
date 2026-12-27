@@ -182,10 +182,11 @@ function readLedger(from, to, options) {
       else local.sourceStatus = sourceStatus(db);
     } else if (lastSync) {
       local.lastSync = new Date(Number(lastSync)).toISOString();
-      const visible = !(sessions || cacheOnly) ||
+      const visible = !(sessions || cacheOnly || options.annualReport) ||
         ((!device || device === local.id) && !summarize(local, [], { prefs }).hidden);
       if (visible) {
         if (stamp) Object.assign(local, readLocalReport(db, local, file, stamp, from, to, options));
+        else if (options.annualReport) Object.assign(local, options.annualReport(db, local.id, { from, to }));
         else Object.assign(local, query(db, { dateRange: { from, to }, hourly, calendarHours, hourlyDay }));
       }
     }

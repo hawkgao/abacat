@@ -691,6 +691,12 @@ export function createMobileView({ screen, sheet, state: s, t, api, language, cl
         : [notes(), el("div", "overview",
           el("div", "summary", totals(), cacheSummary(overviewCacheOpen), plot(), overviewLinks()), ranks())];
       const scroller = el("div", "mobile-scroll", ...content);
+      if (!preview && s.page === "overview" && document.getElementById("year-entry")) {
+        const review = document.createElement("abacat-review");
+        review.hidden = true;
+        review.lang = language();
+        scroller.prepend(review);
+      }
       screen.replaceChildren(header(), scroller, navigation());
       scroller.scrollTop = scroll;
       loadAnalysis();

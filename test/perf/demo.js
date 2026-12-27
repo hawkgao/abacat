@@ -59,6 +59,24 @@ async function checkLayout(page, name) {
   assert.ok(fits, name + " overflows the viewport");
 }
 
+async function checkPageRefresh(page, view, ...paths) {
+  const control = view === "usage" ? "#refresh-usage" : `#${view} [data-page-refresh]`;
+  const requests = [];
+  function record(request) {
+    if (new URL(request.url()).pathname.startsWith("/api/v1/")) requests.push(request);
+  }
+  page.on("request", record);
+  try {
+    await page.locator(control).click();
+    await page.locator(control + ":enabled").waitFor();
+    assert.deepEqual(requests.map(request => request.method() + " " + new URL(request.url()).pathname).sort(),
+      paths.map(path => "GET /api/v1/" + path).sort(), view + " refresh must only read its own data");
+    return requests.map(request => new URL(request.url()).searchParams);
+  } finally {
+    page.off("request", record);
+  }
+}
+
 async function checkReportDates(browser, endpoint) {
   const context = await contextFor(browser, endpoint, { locale: "zh-CN", serviceWorkers: "block" });
   try {
@@ -294,6 +312,10 @@ async function checkUsageComparison(browser, endpoint, output) {
     await compare.locator('[data-do="sort"][data-val="total"]').click();
     assert.equal(await compare.locator('th[aria-sort="ascending"]').count(), 1);
     await compare.locator("#compare-find").fill("Claude");
+    assert.equal(await compare.locator("tbody tr").count(), 1);
+    const [comparison] = await checkPageRefresh(direct, "compare", "usage");
+    assert.equal(comparison.get("format"), "compare");
+    assert.equal(await compare.locator("#compare-find").inputValue(), "Claude");
     assert.equal(await compare.locator("tbody tr").count(), 1);
     const [download] = await Promise.all([direct.waitForEvent("download"), compare.locator('[data-do="export"]').click()]);
     const csv = fs.readFileSync(await download.path(), "utf8");
@@ -565,6 +587,9 @@ async function checkPriceTypography(page) {
   await page.setViewportSize(viewport);
   await page.locator("#price-next").click();
   await page.locator("#price-range").filter({ hasText: /^41–/ }).waitFor();
+  const [prices] = await checkPageRefresh(page, "prices", "prices");
+  assert.equal(prices.get("offset"), "40");
+  assert.match(await page.locator("#price-range").innerText(), /^41–/);
   await page.locator("#price-previous").click();
   await page.locator("#price-range").filter({ hasText: /^1–40 / }).waitFor();
 }
@@ -733,6 +758,9 @@ async function checkToolsEvidence(page, output) {
     await page.locator("#language").selectOption("en");
     await page.locator("#language").press("Escape");
 
+    const [tools] = await checkPageRefresh(page, "tools", "tools");
+    assert.deepEqual([tools.get("preset"), tools.get("device"), tools.get("agent"), tools.get("diagnose")],
+      ["90d", deviceId, agentId, "1"]);
     const detailPending = page.waitForResponse(response => new URL(response.url()).searchParams.get("id") === id);
     await open.click();
     const detail = await detailPending;
@@ -740,6 +768,8 @@ async function checkToolsEvidence(page, output) {
     const query = new URL(detail.url()).searchParams;
     assert.deepEqual([query.get("from"), query.get("to"), query.get("device"), query.get("agent")],
       [report.range.from, report.range.to, deviceId, agentId]);
+    const [, refreshed] = await checkPageRefresh(page, "sessions", "usage/sessions", "usage/sessions");
+    assert.equal(refreshed.get("id"), id);
     assert.equal(await page.locator("#session-device").inputValue(), deviceId);
     assert.equal(await page.locator('#sessions [data-session-control="agent"]').inputValue(), agentId);
     assert.deepEqual(await page.locator("#sessions [data-session-id]").evaluateAll(rows =>
@@ -997,12 +1027,22 @@ async function exercise(browser, endpoint, { output, og } = {}) {
     assert.equal(await totals.innerText(), beforePreview);
     assert.equal(await checkedSort(), "cost");
     assert.equal(await page.locator('#sessions [data-session-preset="7d"]').getAttribute("aria-pressed"), "true");
+    const selected = page.locator('#sessions .session-row[aria-current="true"]');
+    const sessionId = await selected.getAttribute("data-session-id");
+    const [sessions, detail] = await checkPageRefresh(page, "sessions", "usage/sessions", "usage/sessions");
+    assert.equal(sessions.get("device"), await page.locator("#session-device").inputValue());
+    assert.equal(detail.get("id"), sessionId);
+    assert.equal(await selected.getAttribute("data-session-id"), sessionId);
+    assert.equal(await checkedSort(), "cost");
     await checkToolsEvidence(page, output);
     await page.locator('#nav [href="#usage"]').click();
     await page.locator('[data-preset="90d"][aria-pressed=true]').waitFor();
     await cacheRow.waitFor();
     await page.locator('[data-preset="30d"]').click();
     await page.locator('[data-ready="dashboard"] [data-preset="30d"][aria-pressed="true"]').waitFor();
+    await cacheRow.waitFor();
+    const [usage] = await checkPageRefresh(page, "usage", "usage", "usage/cache");
+    assert.equal(usage.get("preset"), "30d");
     await checkUsageCharts(page, 300);
     await checkChartKeyboard(page);
     await checkUsageTypography(page);
@@ -1032,6 +1072,28 @@ async function exercise(browser, endpoint, { output, og } = {}) {
     await page.locator('[data-task-mode="explore"]').click();
     await page.locator("#tasks-explore .tasks-project-item").nth(1).click();
     await page.locator("#tasks-explore .tasks-session").first().waitFor();
+    const activeProject = page.locator('#tasks-explore [data-task-project][aria-pressed=true]');
+    const projectId = await activeProject.getAttribute("data-task-project");
+    const firstSession = page.locator(".tasks-session").first();
+    const category = await firstSession.locator("[data-session-category]").inputValue();
+    await page.locator("#tasks-category-filter").selectOption(category);
+    await page.locator(".tasks-project-settings summary").click();
+    await page.locator("#tasks-project-name").fill("Draft project name");
+    const report = page.waitForResponse("**/api/v1/tasks?*");
+    const [tasks] = await checkPageRefresh(page, "tasks", "tasks");
+    assert.equal(tasks.get("preset"), "30d");
+    assert.equal(await activeProject.getAttribute("data-task-project"), projectId);
+    assert.equal(await page.locator("#tasks-category-filter").inputValue(), category);
+    assert.ok(await page.locator("#tasks-project-name").isVisible());
+    assert.equal(await page.locator("#tasks-project-name").inputValue(), "Draft project name");
+    assert.equal(await page.locator(".tasks-session-head span").last().innerText(), "Est. cost");
+    const rowId = await firstSession.locator("[data-session-category]").getAttribute("data-session-category");
+    const row = (await (await report).json()).sessions.find(item => item.id === rowId);
+    assert.ok(row.costUSD >= 0.01, "The demo project needs a priced session");
+    const usd = new Intl.NumberFormat("en", { style: "currency", currency: "USD" });
+    assert.equal(await firstSession.locator("span:last-child").innerText(), usd.format(row.costUSD) + (row.costPartial ? "*" : ""));
+    await page.locator(".tasks-project-settings summary").click();
+    await page.locator("#tasks-category-filter").selectOption("-1");
     await checkLayout(page, "Tasks explore");
     await capture(page, output, "tasks-explore");
     await page.setViewportSize({ width: 320, height: 900 });
@@ -1070,6 +1132,14 @@ async function exercise(browser, endpoint, { output, og } = {}) {
     await page.locator('#nav a[href="#usage"]').click();
     await page.locator('[data-ready="dashboard"] #total-tokens').waitFor();
     page.setDefaultTimeout(7000);
+    for (const view of ["sources", "settings"]) {
+      await page.locator(`#nav a[href="#${view}"]`).click();
+      await page.locator(`#${view}[data-ready="${view}"]`).waitFor();
+      if (view === "sources") await checkPageRefresh(page, view, "sources");
+      else await checkPageRefresh(page, view, "tokens", "device-sync");
+    }
+    await page.locator('#nav a[href="#usage"]').click();
+    await page.locator('[data-ready="dashboard"] #total-tokens').waitFor();
     await require("./management.js").checkManagement(page, (name) => capture(page, output, name), checkLayout);
 
     await require("./mobile.js").checkMobile(browser, endpoint,
@@ -1230,12 +1300,91 @@ async function readmeScreens(browser, endpoint, output) {
   }
 }
 
+async function checkYearReview(browser) {
+  const time = Date.parse("2026-12-24T10:00:00Z");
+  await withFixture(project, { demo: true, time }, async endpoint => {
+    const context = await contextFor(browser, endpoint, { serviceWorkers: "block", locale: "zh-CN" });
+    try {
+      const page = await context.newPage();
+      await page.clock.setFixedTime(time);
+      const entry = page.locator("abacat-review");
+      let reads = 0;
+      page.on("request", req => { if (req.url().includes("/usage/year-review")) reads++; });
+      await page.goto(endpoint.base + "#usage");
+      await entry.waitFor();
+      assert.equal(reads, 0);
+      const [download, response] = await Promise.all([
+        page.waitForEvent("download"),
+        page.waitForResponse(res => res.url().includes("/usage/year-review")),
+        entry.getByText("生成 2026 年终总结").click(),
+      ]);
+      assert.equal(download.suggestedFilename(), "abacat-2026.html");
+      assert.equal(response.status(), 200);
+      assert.match(response.headers()["cache-control"], /no-store/);
+      assert.equal(reads, 1);
+      const report = await context.newPage();
+      await report.setViewportSize({ width: 390, height: 844 });
+      const outbound = [];
+      report.on("request", req => outbound.push(req.url()));
+      await report.setContent(fs.readFileSync(await download.path(), "utf8"));
+      assert.equal(await report.locator("section").count(), 5);
+      for (const name of ["年度总览", "缓存效率", "编码节奏", "工具版图", "年度花费"]) {
+        assert.ok((await report.locator("body").innerText()).includes(name));
+      }
+      for (const width of [320, 390, 1280, 2560]) {
+        await report.setViewportSize({ width, height: width <= 390 ? 690 : 900 });
+        assert.equal(await report.evaluate(() => document.documentElement.scrollWidth), width);
+      }
+      await report.getByText("按 Agent 看", { exact: true }).click();
+      assert.equal(await report.locator("#model").isVisible(), false);
+      const agent = report.locator("#agent");
+      await agent.locator('label[for="agent10"]').click();
+      assert.match(await agent.locator(".month-line:visible").innerText(), /11月/);
+      assert.deepEqual(outbound, []);
+      await report.close();
+      await entry.getByLabel("关闭年终总结入口").click();
+      await entry.getByText("暂时关闭").click();
+      await page.reload();
+      await page.locator("#usage-dashboard").waitFor();
+      assert.equal(await entry.isVisible(), false);
+
+      const phone = await context.newPage();
+      await phone.setViewportSize({ width: 390, height: 844 });
+      await phone.clock.setFixedTime(time);
+      await phone.goto(endpoint.base);
+      const mobileEntry = phone.locator("abacat-review");
+      await mobileEntry.getByLabel("关闭年终总结入口").click();
+      await mobileEntry.getByText("永久关闭").click();
+      const later = await context.newPage();
+      await later.clock.setFixedTime(time);
+      await later.goto(endpoint.base + "#usage");
+      await later.locator("#usage-dashboard").waitFor();
+      assert.equal(await later.locator("abacat-review").isVisible(), false);
+      await later.evaluate(() => localStorage.removeItem("abacat.2026.dismissed"));
+
+      const deadline = await context.newPage();
+      const until = Number(await page.locator("#year-entry").getAttribute("data-until"));
+      await deadline.clock.install({ time: until - 60_000 });
+      await deadline.goto(endpoint.base + "#usage");
+      await deadline.locator("abacat-review").waitFor();
+      await deadline.clock.fastForward(60_000);
+      await deadline.locator("abacat-review").waitFor({ state: "hidden" });
+      await deadline.reload();
+      await deadline.locator("#usage-dashboard").waitFor();
+      assert.equal(await deadline.locator("abacat-review").isVisible(), false);
+    } finally {
+      await context.close();
+    }
+  });
+}
+
 async function runDemo({ output, og, readme } = {}) {
   const { chromium } = require("playwright");
   const browser = await chromium.launch();
   try {
     if (output) fs.mkdirSync(output, { recursive: true });
     if (og) fs.mkdirSync(path.dirname(path.resolve(og)), { recursive: true });
+    await checkYearReview(browser);
     await withFixture(project, { demo: true }, async endpoint => {
       await checkStartup(browser, endpoint);
       await checkOrcaSessions(browser, endpoint);

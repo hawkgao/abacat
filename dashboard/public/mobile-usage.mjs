@@ -107,7 +107,7 @@ const otherWidgetModels = [
   /^o[1-9](?:-mini|-pro)?$/,
 ];
 
-function widgetModelName(name) {
+export function widgetModelName(name) {
   if (name !== name.trim() || !/^[a-z0-9][a-z0-9 .\/-]{0,47}$/i.test(name)) return null;
   const id = name.toLowerCase().replace(/^openai\/(?=gpt-)|^anthropic\/(?=claude-)/, "")
     .replace(/^antigravity\/(?=claude-|gemini-)|^google\/(?=gemini-)|^(?:kimi-code|moonshot)\/(?=kimi-)/, "");

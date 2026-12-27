@@ -67,13 +67,13 @@ function fixture(t) {
   const insert = db.prepare("INSERT INTO facts VALUES (?,?,?,NULL,?)");
   const insertEvidence = db.prepare("INSERT INTO evidence (source,locator,digest,payload,first_rev) VALUES (?,?,?,?,?)");
   let seq = 0;
-  function fact({ source, session, time, total = 100, input = total, output = 0, read = 0, write = 0, requests = 1 }) {
+  function fact({ source, session, time, total = 100, input = total, output = 0, read = 0, write = 0, requests = 1, cost = 0 }) {
     seq++;
     const evidence = Number(insertEvidence.run(source, "loc-" + seq, "dig-" + seq,
       JSON.stringify({ usage: { input, output, cacheRead: read, cacheWrite: write } }), rev).lastInsertRowid);
     insert.run(source, String(seq), rev, JSON.stringify({
       key: String(seq), source, time, model: "test-model", session, kind: "request",
-      input, output, read, write, total, cost: 0, requests, selectedEvidenceId: evidence,
+      input, output, read, write, total, cost, requests, selectedEvidenceId: evidence,
     }));
   }
   put(db, "last_sync", Date.now());
@@ -128,10 +128,10 @@ function seedSessions(t, f) {
     { type: "user", uuid: "q1", sessionId: "s-qoder", timestamp: iso(at),
       message: { role: "user", content: [{ type: "text", text: "整理需求文档" }] } },
   ]);
-  f.fact({ source: "codex", session: "s-main", time: at, total: 1000 });
-  f.fact({ source: "codex", session: "s-child", time: at + 10_000, total: 500 });
+  f.fact({ source: "codex", session: "s-main", time: at, total: 1000, cost: 0.25 });
+  f.fact({ source: "codex", session: "s-child", time: at + 10_000, total: 500, cost: 0.125 });
   f.fact({ source: "claude", session: "s-claude", time: at, total: 300 });
-  f.fact({ source: "qoder", session: "s-qoder", time: at, total: 0, requests: 1 });
+  f.fact({ source: "qoder", session: "s-qoder", time: at, total: 0, requests: 1, cost: null });
   f.fact({ source: "codex", session: "s-missing", time: at, total: 700 });
   return { now, at, alphaLocal, alphaRemote };
 }
@@ -558,6 +558,25 @@ test("Kimi metadata keeps provider session IDs for workspace and legacy layouts"
   const second = local.get(taskKey(f.device, "kimi", "uuid-456"));
   assert.ok(second);
   assert.equal(second.turns, 1);
+});
+
+test("task session costs merge selected child usage and preserve zero, partial and unknown amounts", async (t) => {
+  const f = fixture(t);
+  const { now, at } = seedSessions(t, f);
+  f.fact({ source: "codex", session: "s-child", time: at - 86_400_000, cost: 5 });
+  await syncTaskHistory(f.db, { now });
+  const sessions = () => adminReport(paramsFor(now), { dataDir: f.dataDir, now }).sessions;
+  const amounts = sessions().map(({ agentId, costUSD, costPartial }) => [agentId, costUSD, costPartial]);
+  assert.deepEqual(amounts.sort(), [
+    ["claude", 0, false],
+    ["codex", 0.375, false],
+    ["qoder", null, true],
+  ]);
+
+  f.fact({ source: "codex", session: "s-child", time: at + 60_000, cost: null });
+  const main = sessions().find((row) => row.agentId === "codex");
+  assert.equal(main.costUSD, 0.375);
+  assert.equal(main.costPartial, true);
 });
 
 test("public summary is whitelisted and matches the admin totals", async (t) => {

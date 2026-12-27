@@ -45,11 +45,31 @@ button at the bottom right to expand the full list. Sort by reads or hit rate.
 Select a model to see its agents or an agent to see its models. Select a row again to
 open matching sessions. When a session switches models, each model gets its own reads.
 
+## 2026 year in review
+
+On the Usage home page, administrators can select **Download 2026 recap** to save
+`abacat-2026.html`. Open it offline on a computer or swipe through five screens on a phone.
+The report covers the first through last recorded dates in 2026 across all visible
+local and synced devices, independent of current filters. It includes aggregate usage
+and estimated USD costs at public API rates. It does not reflect subscription charges.
+Review these figures before sharing the file. No report is uploaded.
+
+Activity hours use each session's first recorded activity in 2026. Tool calls cover local records only.
+Break down costs by model or agent and select a month for details. An asterisk marks partial data
+and a dash marks unavailable data.
+
+Select × to hide the invitation for this tab or permanently in this browser.
+The invitation expires on January 7, 2027 at 23:00 in the dashboard's time zone.
+Anonymous visitors cannot see the invitation or generate the file.
+
 ## Session analysis
 
-On desktop, **Usage**, **Sessions**, **Tools & skills** and **Task analysis** share a date range.
+On desktop, **Refresh** reloads the current view and keeps your filters and selection.
+**Refresh list** in Prices and Sources only reads saved data. It does not fetch prices or scan logs.
+
+**Usage**, **Usage comparison**, **Sessions**, **Tools & skills** and **Task analysis** share a date range.
 Choose **Last 90 days**, apply custom dates or step to another period on any page and the
-other three follow. Reloading or opening a new tab starts on **Last 7 days**. Each page keeps
+others follow. Reloading or opening a new tab starts on **Last 7 days**. Each page keeps
 its own device, agent and model filters.
 
 On desktop, **Usage → Cross-platform agents** groups token counts by platform.
@@ -137,8 +157,9 @@ Task distribution shows a ring chart by category with session counts or tokens. 
 compares project shares by sessions and tokens in two pies. Each chart shows up to seven projects.
 For longer lists it shows the top six and groups the rest under **Other projects**. Its ranking table sorts by sessions, rounds or tokens; select a slice or project
 to open Projects & sessions. Projects & sessions lists project names, kinds and session counts on the
-left, and the selected project's session titles, device, agent, time, task category, rounds and tokens
-on the right. **Hide titles** masks session titles. Manual category changes persist and override the
+left, and the selected project's session titles, device, agent, time, task category, rounds, tokens and estimated API cost in USD
+on the right. Each parent session includes child sessions in the selected period.
+An asterisk marks a partial estimate. A dash means no estimate is available. **Hide titles** masks session titles. Manual category changes persist and override the
 keyword rules. **Project settings** renames a project or merges it into another.
 
 Remote devices use anonymous numbers by default. The sender can

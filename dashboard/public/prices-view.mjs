@@ -71,9 +71,11 @@ export function createPricesView(deps) {
       renderPrices(items, total, offset, q, review);
       byId("prices-data").hidden = false;
       pricesView.dataset.ready = "prices";
+      return true;
     } catch (error) {
       if (request.signal.aborted || error.status === 401) return;
       setCallout("prices-error", issue(error, t("无法加载价格。", "Couldn't load prices.")));
+      return false;
     } finally {
       if (pricesRequest === request) byId("prices-loading").hidden = true;
     }
@@ -275,6 +277,7 @@ export function createPricesView(deps) {
 
   return {
     open: () => loadPrices({ includeRefresh: !priceRefreshBusy }),
+    refresh: () => loadPrices({ retainData: true, includeRefresh: !priceRefreshBusy }),
     translate() {
       if (displayed) renderPrices(...displayed);
       if (refreshState) showRefresh(refreshState);

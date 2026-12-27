@@ -164,6 +164,10 @@ API 默认关闭。`--enable-external-api` 仅设置初始值。网页保存的�
 此时每个 `cache` 仅含 `input`、`read`、`write`，费用、命中率所用计数及顶层缺报标记保持不变。
 省略该参数时仍返回完整缓存数据。该选项也适用于会话的日期预设和 `scope=1` 请求。
 
+## 2026 年终总结
+
+管理员在同源看板请求 `GET /api/v1/usage/year-review`，返回自包含的 HTML 附件 `abacat-2026.html`（private, no-store）。默认中文，`lang=en` 切换英文。统计全部可见设备，不受页面筛选影响。2026 年无记录时返回 204。匿名访客返回 403，未登录返回 401，外部只读令牌不可用。
+
 ## 用量对比
 
 已登录的管理员和访客可在同源看板请求 `GET /api/v1/usage?format=compare&preset=7d`。
@@ -206,6 +210,10 @@ API 默认关闭。`--enable-external-api` 仅设置初始值。网页保存的�
 `GET /api/v1/tasks/summary` 不登录也可读取，只返回汇总白名单：项目数、主会话数、按类别的会话数和 Token、`tokenKnown`。可传 `preset`（`today`、`yesterday`、`7d`、`30d`、`90d`）或成对的 `from` 和 `to`（含首尾、最长 90 天），可加 `device` 和 `agent`。响应不含项目名称、项目排名、会话标题、轮次、逐条记录、会话标识、设备标识或 Agent 明细。
 
 管理员登录后可用 `GET /api/v1/tasks`，参数相同。仅管理员响应提供顶层 `lastSync`，含义同工具报告的 `range.lastSync`。返回 `summary`（项目数、主会话数、已知轮次、`roundsPartial`、Token、`tokenKnown`）、`categories`、`projects`（含 `id`、`name`、`kind`、`detail`、会话数、轮次、Token）、`sessions`（主会话的 `id`、标题、项目、设备、Agent、类别、轮次、Token、最后活动时间和 `rawCount`）以及 `devices`、`agents`。只有账本用量而没有日志的会话计入「记录缺失」类别和项目，不计入会话数，也不出现在 `sessions`。Qoder 的 `tokenKnown` 为 `false`。`PATCH /api/v1/tasks/session` 接收 `{"id":"<32 位会话 ID>","category":0..6}` 保存人工类别修正，`category: null` 清除修正。`PATCH /api/v1/tasks/project` 接收 `{"id":"<16 位项目 ID>","name":"...","mergeInto":"<项目 ID>"}` 保存显示名或合并目标。这些接口要求管理员会话和同源写入，不向 guest、外部令牌或小组件开放。
+
+管理员响应的每个 `sessions` 条目包含估算费用 `costUSD` 和 `costPartial`。费用与 Token
+按相同的日期范围合并主会话和子会话。`costUSD` 合计已知美元费用，已知零费用为 `0`，
+全部未知为 `null`。部分或全部费用未知时，`costPartial` 为 `true`。
 
 ## 跨设备快照
 

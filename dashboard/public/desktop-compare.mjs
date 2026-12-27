@@ -815,10 +815,12 @@ export function createDesktopCompare(deps) {
       results.hidden = false;
       dates.render(report);
       render();
+      return true;
     } catch (error) {
       if (controller.signal.aborted || !active || error.status === 401) return;
       get("error").hidden = false;
       if (!background) results.hidden = true;
+      return false;
     } finally {
       if (controller === pending && active) {
         get("loading").hidden = true;
@@ -833,6 +835,7 @@ export function createDesktopCompare(deps) {
       active = true;
       return load();
     },
+    refresh: () => load(!results.hidden && Boolean(report)),
     translate() {
       if (popup.open) popup.close();
       if (active && report && !results.hidden) {

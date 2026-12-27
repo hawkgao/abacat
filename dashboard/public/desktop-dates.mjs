@@ -21,6 +21,7 @@ export function reportHeading(view, title, action) {
         <span id="${view}-period" aria-live="polite"></span>
         <button id="${view}-next" type="button" class="button arrow"><span aria-hidden="true"></span></button>
       </div>
+      <button class="button page-refresh" type="button" data-page-refresh data-en="Refresh">刷新</button>
     </header>
     <div class="usage-filters report-filters">
       <div id="${view}-presets" class="date-presets" role="group" aria-label="时间范围" data-en-aria-label="Date range">

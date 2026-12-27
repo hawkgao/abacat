@@ -357,6 +357,7 @@ function renderUsagePanel(result, { language = "en", device = "", preset = "", r
       deviceChoices(visible, language).map((source) =>
         `<option value="${escapeHTML(source.id)}"${source.id === activeDevice ? " selected" : ""}>${escapeHTML(source.name)}</option>`).join("") },
     "usage-timezone": { attrs: { hidden: !timezone }, content: timezone ? t("日期时区", "Date timezone") + " " + escapeHTML(timezone) : "" },
+    "review-action": readonly ? { replacement: "" } : { attrs: { lang: language } },
     "collect-now": { attrs: { hidden: readonly } },
     "add-device": { attrs: { hidden: readonly } },
     "usage-date": { attrs: { value: from, max: today } },

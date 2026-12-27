@@ -55,6 +55,11 @@ html { scrollbar-gutter: stable; }
   margin-bottom: 1.2rem;
 }
 
+.page-header > :first-child { margin-inline-end: auto; }
+.page-refresh { flex: none; }
+.page-refresh[aria-busy="true"] { cursor: progress; }
+.page-header > .toolbar { flex-wrap: wrap; }
+
 .toolbar, .pagination, .source-actions, .price-actions {
   display: flex;
   align-items: center;
@@ -144,6 +149,8 @@ dialog input[readonly] { color: var(--muted); background: var(--canvas); }
   .brand { font-size: 1rem; }
   .page { padding-block: 1.35rem 2.5rem; }
   .page-header { flex-wrap: wrap; margin-bottom: .85rem; }
+  .page-header .date-stepper { order: 1; flex-basis: 100%; justify-content: space-between; }
+  .page-header .date-stepper > span { flex: 1; }
   h1 { font-size: 1.48rem; }
 }
 

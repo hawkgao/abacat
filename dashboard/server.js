@@ -34,6 +34,8 @@ const assets = {
   // Keep browser imports and Scriptable downloads independent of the source layout.
   "/iphone-widget.txt": ["text/plain; charset=utf-8", "../widgets/iphone/iphone-widget.txt"],
   "/widget-setup.mjs": [js, "../widgets/iphone/widget-setup.mjs"],
+  "/year-entry.css": ["text/css; charset=utf-8", "year-entry.css"],
+  "/year-entry.mjs": [js, "year-entry.mjs"],
   "/mobile-link.css": ["text/css; charset=utf-8", "mobile-link.css"],
   "/mobile-link.mjs": [js, "mobile-link.mjs"],
   "/mobile.css": ["text/css; charset=utf-8", "core.css", "mobile.css", "mobile-chart.css", "session.css", "cache.css"],
@@ -43,7 +45,7 @@ const assets = {
   "/compare-charts.mjs": [js, "compare-charts.mjs"],
   "/desktop-dates.mjs": [js, "desktop-dates.mjs"],
   "/desktop-sessions.mjs": [js, "desktop-sessions.mjs"],
-  "/desktop-tasks.mjs": [js, ...reportScripts, "desktop-tasks.mjs"],
+  "/desktop-tasks.mjs": [js, ...reportScripts, "session-format.mjs", "desktop-tasks.mjs"],
   "/desktop-tools.mjs": [js, ...reportScripts, "desktop-tools.mjs"],
   "/tasks-public.mjs": [js, "tasks-public.mjs"],
   "/compare.css": ["text/css; charset=utf-8", ...dateStyles, "compare.css"],
@@ -253,13 +255,18 @@ function prepareDashboard({ allowAnonymous = false } = {}) {
   const dashboard = readTemplate("index.html")
     .replace('data-asset-prefix=""', `data-asset-prefix="${assetPrefix}"`)
     .replace("<!-- DASHBOARD_BOOT -->", () => `<script>${bootstrap}</script>`);
+  // Use the dashboard's local calendar, even if the browser is in another time zone.
+  const expires = new Date(2027, 0, 7, 23).getTime();
+  const adminDashboard = dashboard.replace("</head>",
+    `<link rel="stylesheet" href="${assetPrefix}/year-entry.css">` +
+    `<script id="year-entry" type="module" data-until="${expires}" src="${assetPrefix}/year-entry.mjs"></script></head>`);
   const guestDashboard = stripGuestDashboard(dashboard);
   const signin = readTemplate("signin.html");
   const anonymousTemplate = signin
     .replace('data-initial-session="unknown"',
       `data-initial-session="anonymous" data-allow-anonymous="${allowAnonymous ? "true" : "false"}"`);
   const landing = Object.fromEntries(["active", "guest", "anonymous", "setup"].map((state) => {
-    const template = state === "active" ? dashboard : state === "guest" ? guestDashboard : signin;
+    const template = state === "active" ? adminDashboard : state === "guest" ? guestDashboard : signin;
     const replacement = state === "active" || state === "guest"
       ? `data-initial-session="${state}"`
       : `data-initial-session="${state}" data-allow-anonymous="${allowAnonymous ? "true" : "false"}"`;
@@ -754,6 +761,29 @@ function createServer({ dataDir, origin, revision = null, trustedProxy = false, 
     }
     if (isGuest) {
       throw new HttpError(403, "匿名模式下不允许此操作。");
+    }
+    if (method === "GET" && pathname === prefix + "/usage/year-review") {
+      context.path = pathname;
+      if (role !== "admin" || req.headers.authorization !== undefined || !validFetchSite(req)) {
+        throw new HttpError(403, "需要管理员登录。");
+      }
+      const { readYearReview } = require("./year-review.js");
+      const review = readYearReview(usageOptions());
+      res.setHeader("Cache-Control", "private, no-store");
+      if (!review.activeDays) {
+        res.writeHead(204);
+        return res.end();
+      }
+      const { renderYearReview } = require("./year-review-html.js");
+      review.tools = review.devices.some(d => d.local) ? require("./year-tools.js").readYearTools()
+        : { servers: [] };
+      const body = Buffer.from(renderYearReview(review, url.searchParams.get("lang") === "en" ? "en" : "zh-CN"));
+      res.writeHead(200, {
+        "Content-Type": "text/html; charset=utf-8",
+        "Content-Length": body.length,
+        "Content-Disposition": 'attachment; filename="abacat-2026.html"',
+      });
+      return res.end(body);
     }
     if (method === "PUT" && pathname === prefix + "/tools/actions") {
       context.path = pathname;

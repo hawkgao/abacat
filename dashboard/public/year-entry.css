@@ -1,0 +1,53 @@
+abacat-review:not([hidden]) {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: .4rem;
+  max-width: 100%;
+}
+abacat-review > span:first-child {
+  display: inline-flex;
+  max-width: 100%;
+  align-items: stretch;
+  background: var(--soft);
+  border: 1px solid color-mix(in srgb, var(--accent) 24%, transparent);
+  border-radius: .65rem;
+  overflow: hidden;
+}
+abacat-review button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: .45rem;
+  min-height: 2.4rem;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: var(--accent);
+  padding: .35rem .65rem;
+  cursor: pointer;
+  font: inherit;
+  font-weight: 650;
+  font-size: var(--font-control);
+}
+abacat-review button + button { border-inline-start: 1px solid color-mix(in srgb, currentColor 20%, transparent); }
+abacat-review button[aria-label] { padding: 0 .7rem; font-size: 1.25rem; }
+abacat-review button:hover { background: color-mix(in srgb, var(--accent) 10%, transparent); }
+abacat-review button:focus-visible { outline: 2px solid var(--accent); outline-offset: -3px; }
+abacat-review .year-generate::before {
+  content: "";
+  width: 1rem;
+  height: 1rem;
+  background: currentColor;
+  clip-path: polygon(50% 0,62% 35%,100% 50%,62% 63%,50% 100%,37% 63%,0 50%,37% 35%);
+}
+abacat-review [role=status]:not(:empty) { flex-basis: 100%; color: var(--danger); font-size: var(--font-body); }
+.mobile-scroll > abacat-review { margin: .5rem 0; }
+.mobile-scroll > abacat-review button { min-height: 2.75rem; }
+@media (prefers-reduced-motion: no-preference) {
+  abacat-review .year-generate::before { animation: review-spark 3.4s ease-in-out infinite; }
+  @keyframes review-spark {
+    0%, 70%, 100% { transform: scale(.9); }
+    85% { transform: scale(1.18) rotate(90deg); }
+  }
+}

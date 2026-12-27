@@ -9,6 +9,7 @@
           <span id="usage-period" aria-live="polite"></span>
           <button id="date-next" class="button arrow" type="button" aria-label="下一时段" data-en-aria-label="Next period" title="下一时段" disabled><span aria-hidden="true"></span></button>
         </div>
+        <button id="refresh-usage" class="button page-refresh" type="button" data-en="Refresh">刷新</button>
       </header>
       <div class="usage-filters">
         <div class="date-presets" role="group" aria-label="时间范围" data-en-aria-label="Date range">
@@ -27,7 +28,7 @@
       <div class="usage-actions">
         <p id="usage-timezone" class="muted" hidden></p>
         <div class="toolbar">
-          <button id="refresh-usage" class="button" type="button" data-en="Refresh">刷新</button>
+          <abacat-review id="review-action" hidden></abacat-review>
           <button id="collect-now" class="button" type="button" data-en="Collect now">立即采集</button>
           <button id="add-device" class="button" type="button" data-en="Add device">添加设备</button>
         </div>

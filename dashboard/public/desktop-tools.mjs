@@ -87,13 +87,13 @@ export function createDesktopTools(deps) {
     return params;
   }
 
-  async function load() {
+  async function load(keepResults = false) {
     if (!opened) return;
     mount();
     pending?.abort();
     const controller = pending = new AbortController();
     const current = ++version;
-    byId("tools-loading").hidden = false;
+    byId("tools-loading").hidden = keepResults;
     byId("tools-error").hidden = true;
     try {
       const params = query();
@@ -104,13 +104,17 @@ export function createDesktopTools(deps) {
       appliedFilters = Object.fromEntries(params);
       render();
       section.dataset.ready = "tools";
+      return true;
     } catch (error) {
       if (controller.signal.aborted || current !== version) return;
       byId("tools-error").hidden = false;
-      byId("tools-recs").hidden = true;
-      byId("tools-rankings").hidden = true;
-      byId("tools-impacts").hidden = true;
+      if (!keepResults) {
+        byId("tools-recs").hidden = true;
+        byId("tools-rankings").hidden = true;
+        byId("tools-impacts").hidden = true;
+      }
       section.dataset.ready = "tools";
+      return false;
     } finally {
       if (current === version) byId("tools-loading").hidden = true;
     }
@@ -641,6 +645,7 @@ export function createDesktopTools(deps) {
       }
       return load();
     },
+    refresh: () => load(true),
     translate() {
       if (data) render();
     },

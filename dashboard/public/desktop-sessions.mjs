@@ -14,6 +14,7 @@ const markup = `
       <span id="session-period" aria-live="polite"></span>
       <button id="session-date-next" class="button arrow" type="button" aria-label="下一时段" data-en-aria-label="Next period"><span aria-hidden="true"></span></button>
     </div>
+    <button class="button page-refresh" type="button" data-page-refresh data-en="Refresh">刷新</button>
   </header>
   <div id="session-scope" class="usage-filters" hidden>
     <div id="session-evidence" hidden>
@@ -128,6 +129,7 @@ export function createDesktopSessions({ api, byId, dateFilter, language, mountMa
   }
 
   function changeRange(dates, nextPreset) {
+    pending?.abort();
     preset = nextPreset;
     dateFilter.value = preset ? { preset } : dates;
     filters = { ...filters, ...dates };
@@ -135,17 +137,17 @@ export function createDesktopSessions({ api, byId, dateFilter, language, mountMa
     return load();
   }
 
-  async function open(intent) {
+  async function open(intent, refresh = false) {
+    pending?.abort();
     if (intent) {
       if (intent.filters.sessionKeys) priorScope = { scope, filters, preset };
       ({ scope, filters, preset } = intent);
       filters = { ...filters };
       return load({ resetFilters: true });
     }
-    pending?.abort();
     const request = pending = new AbortController();
     byId("session-scope-error").hidden = true;
-    byId("session-scope-loading").hidden = false;
+    byId("session-scope-loading").hidden = refresh && Boolean(component);
     try {
       // Resolve relative dates against the dashboard day, even after midnight.
       const selection = dateFilter.value;
@@ -157,9 +159,11 @@ export function createDesktopSessions({ api, byId, dateFilter, language, mountMa
       scope = initialList.scope;
       preset = selection.preset;
       filters = { ...filters, from: scope.from, to: scope.to };
-      return load({ initialList });
+      return load({ initialList, refresh });
     } catch (error) {
-      if (!request.signal.aborted && error.status !== 401) byId("session-scope-error").hidden = false;
+      if (request.signal.aborted || error.status === 401) return;
+      byId("session-scope-error").hidden = false;
+      return false;
     } finally {
       if (pending === request) {
         pending = undefined;
@@ -181,6 +185,7 @@ export function createDesktopSessions({ api, byId, dateFilter, language, mountMa
   previous.addEventListener("click", () => step(-1));
   next.addEventListener("click", () => step(1));
   deviceSelect.addEventListener("change", () => {
+    pending?.abort();
     filters.device = deviceSelect.value;
     load();
   });
@@ -199,6 +204,8 @@ export function createDesktopSessions({ api, byId, dateFilter, language, mountMa
   byId("session-scope-retry").addEventListener("click", () => open());
   return {
     open,
+    // Evidence links pin their own dates and session keys, independent of the shared date picker.
+    refresh: () => filters?.sessionKeys ? load({ refresh: true }) : open(undefined, true),
     translate: () => { if (component) load(); },
     close: () => {
       pending?.abort();

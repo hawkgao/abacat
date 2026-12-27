@@ -1,4 +1,5 @@
 import { TASK_CATEGORIES, categoryName, compactNumber, exactNumber, ringMarkup, taskText } from "./tasks-public.mjs";
+import { formatters } from "./session-format.mjs";
 import { createReportDates, reportHeading } from "./desktop-dates.mjs";
 
 const palette = ["#0b7057", "#4487c3", "#8971bf", "#db9439", "#ce6550", "#47a5a4", "#869397"];
@@ -69,7 +70,7 @@ export function createDesktopTasks(deps) {
     return params.toString();
   }
 
-  async function load() {
+  async function load(refresh = false) {
     if (!opened) return;
     mount();
     pending?.abort();
@@ -77,7 +78,7 @@ export function createDesktopTasks(deps) {
     const current = ++version;
     const loading = byId("tasks-loading");
     const error = byId("tasks-error");
-    loading.hidden = false;
+    loading.hidden = refresh && Boolean(data);
     error.hidden = true;
     try {
       const payload = await api(`${isGuest() ? "/tasks/summary" : "/tasks"}?${query()}`, { signal: controller.signal });
@@ -87,17 +88,40 @@ export function createDesktopTasks(deps) {
       if (device && !(data.devices ?? []).some((item) => item.id === device)) device = "";
       if (isGuest()) mode = "chart";
       if (!data.tokenKnown) metric = "sessions";
-      render();
+      if (refresh) refreshView();
+      else render();
+      return true;
     } catch (err) {
       if (!opened || controller.signal.aborted || current !== version) return;
       if (err?.status !== 401) error.hidden = false;
-      loading.hidden = true;
+      return false;
     } finally {
       if (pending === controller) {
         pending = undefined;
         loading.hidden = true;
       }
     }
+  }
+
+  function refreshView() {
+    // Read drafts just before replacing the rows, including edits made during the request.
+    const project = projectId;
+    const scroll = section.querySelector(".tasks-project-list")?.scrollTop;
+    const form = mode === "explore" && byId("tasks-project-form");
+    const name = form && byId("tasks-project-name");
+    const draft = form && {
+      open: form.closest("details").open,
+      name: name.value !== name.defaultValue ? name.value : null,
+      merge: byId("tasks-project-merge").value,
+    };
+    render();
+    if (scroll) section.querySelector(".tasks-project-list").scrollTop = scroll;
+    const next = byId("tasks-project-form");
+    if (!draft || !next || project !== projectId) return;
+    next.closest("details").open = draft.open;
+    if (draft.name !== null) byId("tasks-project-name").value = draft.name;
+    const merge = byId("tasks-project-merge");
+    if ([...merge.options].some(option => option.value === draft.merge)) merge.value = draft.merge;
   }
 
   function projectLabel(project) {
@@ -441,8 +465,13 @@ export function createDesktopTasks(deps) {
         <label class="session-filter tasks-category-filter"><span class="visually-hidden">${t("筛选任务类别", "Filter by category")}</span>
           <select id="tasks-category-filter">${categoryOptions}</select></label>
       </div>${settings}
-      <div class="tasks-session-head"><span>${t("会话标题", "Session title")}</span><span>${t("任务类别", "Category")}</span><span>${t("轮次", "Rounds")}</span><span>${t("Token 用量", "Tokens")}</span></div>
-      <div id="tasks-sessions"></div>`;
+      ${rows.some(row => row.costPartial && row.costUSD != null) ? `<p class="muted tasks-note">${t("* 仅含已知费用", "* Known costs only")}</p>` : ""}
+      <div id="tasks-sessions">
+        <div class="tasks-session-head">
+          <span>${t("会话标题", "Session title")}</span><span>${t("任务类别", "Category")}</span>
+          <span>${t("轮次", "Rounds")}</span><span>${t("Token 用量", "Tokens")}</span><span>${t("费用估算", "Est. cost")}</span>
+        </div>
+      </div>`;
     const sessionsHost = detail.querySelector("#tasks-sessions");
     if (!rows.length) {
       const empty = document.createElement("p");
@@ -450,6 +479,7 @@ export function createDesktopTasks(deps) {
       empty.textContent = t("没有符合条件的会话", "No matching sessions");
       sessionsHost.append(empty);
     }
+    const { money } = formatters(locale());
     rows.forEach((row, index) => {
       const item = document.createElement("div");
       item.className = "tasks-session";
@@ -482,7 +512,9 @@ export function createDesktopTasks(deps) {
       const tokenless = row.agentId === "qoder";
       tokens.textContent = tokenKnown && !tokenless ? compactNumber(row.tokens) : "—";
       tokens.title = tokenKnown && !tokenless ? exactNumber(row.tokens) : "";
-      item.append(main, categoryCell, rounds, tokens);
+      const cost = document.createElement("span");
+      cost.textContent = money(row.costUSD) + (row.costPartial && row.costUSD != null ? "*" : "");
+      item.append(main, categoryCell, rounds, tokens, cost);
       sessionsHost.append(item);
     });
     container.replaceChildren(list, detail);
@@ -554,6 +586,7 @@ export function createDesktopTasks(deps) {
 
   return {
     open: () => { opened = true; return load(); },
+    refresh: () => load(true),
     translate: () => { if (data) render(); },
     close: () => {
       opened = false;

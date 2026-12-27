@@ -2,6 +2,11 @@
 
 [简体中文](docs/CHANGELOG.zh.md)
 
+## 1.3.0 - 2026-12-27
+
+- Administrators can download a standalone 2026 year in review with usage, cache efficiency, coding activity, tools and estimated API costs.
+- Refresh the current dashboard view without reloading the page. Projects & sessions now includes estimated USD cost per session.
+
 ## 1.2.5 - 2026-12-27
 
 - Switch the Usage token chart in place between Daily/Hourly bars and a Cumulative area curve (preference saved locally). Usage comparison trends and the mobile trend chart also support a Cumulative mode.

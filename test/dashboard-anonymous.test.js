@@ -66,6 +66,9 @@ test("anonymous guest can read usage, sessions, cache, prices and mobile view bu
   const { origin, password } = await startFixture(t, { allowAnonymous: true });
   const landing = await (await fetch(`${origin}/`)).text();
   assert.match(landing, /data-allow-anonymous="true"/);
+  const reviewUrl = origin + "/api/v1/usage/year-review";
+  assert.doesNotMatch(landing, /abacat-review|year-entry|year-review/);
+  assert.equal((await fetch(reviewUrl)).status, 401);
 
   // Admin signs in in parallel to verify guest logout cannot revoke admin session.
   const adminLogin = await fetch(`${origin}/api/v1/login`, {
@@ -97,6 +100,13 @@ test("anonymous guest can read usage, sessions, cache, prices and mobile view bu
   assert.doesNotMatch(guestHtml, /href="#sources"/);
   assert.doesNotMatch(guestHtml, /href="#settings"/);
   assert.doesNotMatch(guestHtml, /id="phone-qr"/);
+  assert.doesNotMatch(guestHtml, /abacat-review|year-entry|year-review/);
+  const adminHtml = await (await fetch(origin, { headers: { Cookie: adminCookie } })).text();
+  assert.match(adminHtml, /id="year-entry"/);
+  assert.ok(adminHtml.includes(`data-until="${new Date(2027, 0, 7, 23).getTime()}"`));
+  for (const extra of [{ "Sec-Fetch-Site": "cross-site" }, { Authorization: "Bearer test" }]) {
+    assert.equal((await fetch(reviewUrl, { headers: { Cookie: adminCookie, ...extra } })).status, 403);
+  }
   assert.doesNotMatch(guestHtml, /id="sources"/);
   assert.doesNotMatch(guestHtml, /id="settings"/);
 
@@ -110,6 +120,7 @@ test("anonymous guest can read usage, sessions, cache, prices and mobile view bu
   assert.equal(usageRes.status, 200);
   const panel = await usageRes.json();
   assert.match(panel.markup, /id="collect-now"[^>]*hidden/);
+  assert.doesNotMatch(panel.markup, /abacat-review|year-entry|year-review/);
   assert.match(panel.markup, /id="add-device"[^>]*hidden/);
   assert.doesNotMatch(panel.markup, /data-device-action="rename"/);
   assert.doesNotMatch(panel.markup, /data-device-action="hide"/);
@@ -132,6 +143,7 @@ test("anonymous guest can read usage, sessions, cache, prices and mobile view bu
 
   // All management, sources, QR pairing, token, device, and price-write endpoints must return 403.
   const forbidden = [
+    ["GET", "/api/v1/usage/year-review?lang=en"],
     ["GET", "/api/v1/sources"],
     ["POST", "/api/v1/sources/scan", "{}"],
     ["POST", "/api/v1/sources/test", "{}"],

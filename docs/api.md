@@ -187,6 +187,14 @@ presets and `scope=1`), and `format=mobile` usage requests. Each `cache` then co
 `read`, and `write`. Costs, hit-rate counters, and top-level coverage flags are unchanged.
 Omit the parameter to get the full cache data.
 
+## 2026 year in review
+
+`GET /api/v1/usage/year-review` uses the same-origin administrator session. It returns a
+self-contained HTML attachment (`abacat-2026.html`, private, no-store), or 204 if there are
+no 2026 records. Pass `lang=en` for English. It includes all visible devices, regardless
+of dashboard filters. Guests receive 403 and signed-out requests receive 401.
+External read tokens do not grant access.
+
 ## Usage comparison
 
 Signed-in administrators and guests can request `GET /api/v1/usage?format=compare&preset=7d` on the dashboard origin.
@@ -236,6 +244,10 @@ and a fully unknown amount is `null`. An absent `cache` object differs from a re
 `GET /api/v1/tasks/summary` is available without signing in and returns only a whitelisted aggregate: project count, main session count, session counts and tokens by category, and `tokenKnown`. Accepts `preset` (`today`, `yesterday`, `7d`, `30d`, `90d`) or paired `from` and `to` dates (inclusive, up to 90 days), plus optional `device` and `agent`. The response contains no project names, rankings, session titles, rounds, row-level records, session identifiers, device identifiers or agent breakdown.
 
 Administrators can read `GET /api/v1/tasks` with the same parameters. Only this administrator response includes a top-level `lastSync` with the same meaning as `range.lastSync` in the tools report. It returns `summary` (projects, main sessions, known rounds, `roundsPartial`, tokens, `tokenKnown`), `categories`, `projects` (`id`, `name`, `kind`, `detail`, sessions, rounds, tokens), `sessions` (main-session `id`, title, project, device, agent, category, rounds, tokens, last activity and `rawCount`), `devices` and `agents`. Ledger sessions without transcript metadata count toward the missing-log category and project but not the session count, and are omitted from `sessions`. Qoder reports `tokenKnown: false`. `PATCH /api/v1/tasks/session` accepts `{"id":"<32-char session ID>","category":0..6}` to persist a manual category, or `category: null` to clear it. `PATCH /api/v1/tasks/project` accepts `{"id":"<16-char project ID>","name":"...","mergeInto":"<project ID>"}` to rename or merge a project. These endpoints require an administrator session and same-origin writes; guests, external tokens and widgets cannot read them.
+
+Each administrator `sessions` entry includes estimated `costUSD` and `costPartial`. Costs cover
+the same date range and child sessions as tokens. `costUSD` sums known amounts, including
+zero, and is `null` when all costs are unknown. Any unknown cost sets `costPartial` to `true`.
 
 ## Peer snapshots
 

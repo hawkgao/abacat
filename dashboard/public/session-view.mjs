@@ -480,6 +480,8 @@ export function createSessionView(root, {
     const f = formatters(language, lastTimezone);
     const list = root.querySelector(".session-list");
     const previousScroll = rows ? list?.scrollTop ?? 0 : 0;
+    const detailScroll = list?.querySelector('[aria-current="true"]')?.dataset.sessionId === selected
+      ? root.querySelector(".session-detail")?.scrollTop : 0;
     const cacheOpen = root.querySelector(".session-detail .cache-summary")?.open;
     root.classList.toggle("session-detail-open", Boolean(selected));
     const panel = selected ? `<section class="session-detail" data-session-detail="" tabindex="-1"
@@ -500,11 +502,10 @@ export function createSessionView(root, {
         if (selected) list.querySelector(`[data-session-id="${CSS.escape(selected)}"]`)?.setAttribute("aria-current", "true");
       }
       const oldPanel = root.querySelector(".session-detail");
-      const scroll = oldPanel?.scrollTop ?? 0;
       oldPanel?.remove();
       if (panel) {
         list.insertAdjacentHTML("afterend", panel);
-        if (scroll && current?.dataset.sessionId === selected) root.querySelector(".session-detail").scrollTop = scroll;
+        if (detailScroll) root.querySelector(".session-detail").scrollTop = detailScroll;
       }
       if (active && (target || !root.contains(owner.activeElement))) return focus(...active);
       return;
@@ -514,6 +515,7 @@ export function createSessionView(root, {
       aria-label="${t("会话列表", "Sessions")}">${listContent(f, t)}</section>${panel}`;
     const newList = root.querySelector(".session-list");
     if (newList) newList.scrollTop = previousScroll;
+    if (detailScroll && panel) root.querySelector(".session-detail").scrollTop = detailScroll;
     const more = newList?.querySelector('[data-session-command="more"]');
     if (more && typeof IntersectionObserver !== "undefined") {
       moreObserver = new IntersectionObserver(entries => {
@@ -529,6 +531,7 @@ export function createSessionView(root, {
   async function open(id, { focusBack = true, refresh = false, newList = false } = {}) {
     const row = rows?.find(row => row.id === id);
     if (!row) return;
+    let loaded = false;
     const previous = selected;
     const focused = keyFor(owner.activeElement);
     detailRequest?.abort();
@@ -553,11 +556,13 @@ export function createSessionView(root, {
       if (controller.signal.aborted) return;
       if (payload?.session?.id !== id) throw new Error("Invalid session detail");
       detail = payload.session;
+      loaded = true;
     } catch {
       if (controller.signal.aborted) return;
       detailFailed = !refresh || !detail;
     }
     paint(focused?.[1] === "retry-detail" ? ["sessionCommand", "back"] : undefined, !refresh);
+    return loaded;
   }
 
   function back({ notify = true, repaint = true, restoreRow = true } = {}) {
@@ -608,9 +613,11 @@ export function createSessionView(root, {
     } catch {
       if (controller.signal.aborted) return;
       listFailed = initial;
-      return paint();
+      paint();
+      return false;
     }
-    return applyFilters({ autoSelect: initial, refresh });
+    const updated = await applyFilters({ autoSelect: initial, refresh });
+    if (!controller.signal.aborted) return updated !== false;
   }
 
   function load(filters, { selectFirst: first = wideDesktop(), refresh = false, resetFilters = false, initialList } = {}) {
@@ -635,7 +642,7 @@ export function createSessionView(root, {
     selectFirst = Boolean(evidence) || first;
     if (query === next) {
       const applied = seeded || entrySeeded ? applyFilters({ autoSelect: true }) : wordingChanged ? paint() : undefined;
-      return refresh ? requestList({ refresh: true }) : applied;
+      return refresh ? requestList({ refresh: true, initialList }) : applied;
     }
     back({ notify: false, repaint: false });
     query = next;
