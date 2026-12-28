@@ -69,6 +69,7 @@ test("anonymous guest can read usage, sessions, cache, prices and mobile view bu
   const reviewUrl = origin + "/api/v1/usage/year-review";
   assert.doesNotMatch(landing, /abacat-review|year-entry|year-review/);
   assert.equal((await fetch(reviewUrl)).status, 401);
+  assert.equal((await fetch(reviewUrl + "?preview=1")).status, 401);
 
   // Admin signs in in parallel to verify guest logout cannot revoke admin session.
   const adminLogin = await fetch(`${origin}/api/v1/login`, {
@@ -105,7 +106,9 @@ test("anonymous guest can read usage, sessions, cache, prices and mobile view bu
   assert.match(adminHtml, /id="year-entry"/);
   assert.ok(adminHtml.includes(`data-until="${new Date(2027, 0, 7, 23).getTime()}"`));
   for (const extra of [{ "Sec-Fetch-Site": "cross-site" }, { Authorization: "Bearer test" }]) {
-    assert.equal((await fetch(reviewUrl, { headers: { Cookie: adminCookie, ...extra } })).status, 403);
+    for (const url of [reviewUrl, reviewUrl + "?preview=1"]) {
+      assert.equal((await fetch(url, { headers: { Cookie: adminCookie, ...extra } })).status, 403);
+    }
   }
   assert.doesNotMatch(guestHtml, /id="sources"/);
   assert.doesNotMatch(guestHtml, /id="settings"/);
@@ -144,6 +147,7 @@ test("anonymous guest can read usage, sessions, cache, prices and mobile view bu
   // All management, sources, QR pairing, token, device, and price-write endpoints must return 403.
   const forbidden = [
     ["GET", "/api/v1/usage/year-review?lang=en"],
+    ["GET", "/api/v1/usage/year-review?preview=1"],
     ["GET", "/api/v1/sources"],
     ["POST", "/api/v1/sources/scan", "{}"],
     ["POST", "/api/v1/sources/test", "{}"],

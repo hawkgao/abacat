@@ -2,6 +2,10 @@
 
 [简体中文](docs/CHANGELOG.zh.md)
 
+## 1.3.2 - 2026-12-28
+
+- Open the 2026 recap in a new tab and download its five portrait PNG cards in a single ZIP. The spending image reflects the selected month and breakdown.
+
 ## 1.3.1 - 2026-12-28
 
 - Backfill conversation turns and tool, MCP and subagent calls from all readable logs on the first sync after installation or upgrade. Annual reviews now include records older than 90 days.

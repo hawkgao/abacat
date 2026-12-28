@@ -168,6 +168,8 @@ API 默认关闭。`--enable-external-api` 仅设置初始值。网页保存的�
 
 管理员在同源看板请求 `GET /api/v1/usage/year-review`，返回自包含的 HTML 附件 `abacat-2026.html`（private, no-store）。默认中文，`lang=en` 切换英文。统计全部可见设备，不受页面筛选影响。2026 年无记录时返回 204。匿名访客返回 403，未登录返回 401，外部只读令牌不可用。
 
+看板使用 `preview=1` 在浏览器中打开 HTML 年报，响应为 `inline`。没有数据时显示空态提示。预览中的「下载图片集」在浏览器本地生成 `abacat-2026.zip`，仅含五张 1080 × 1440 PNG，无需再次请求数据。
+
 ## 用量对比
 
 已登录的管理员和访客可在同源看板请求 `GET /api/v1/usage?format=compare&preset=7d`。

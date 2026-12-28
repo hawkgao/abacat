@@ -1309,24 +1309,27 @@ async function checkYearReview(browser) {
       await page.clock.setFixedTime(time);
       const entry = page.locator("abacat-review");
       let reads = 0;
-      page.on("request", req => { if (req.url().includes("/usage/year-review")) reads++; });
+      context.on("request", req => { if (req.url().includes("/usage/year-review")) reads++; });
+      const downloads = [];
+      page.on("download", file => downloads.push(file.suggestedFilename()));
       await page.goto(endpoint.base + "#usage");
       await entry.waitFor();
       assert.equal(reads, 0);
-      const [download, response] = await Promise.all([
-        page.waitForEvent("download"),
-        page.waitForResponse(res => res.url().includes("/usage/year-review")),
+      const [report, response] = await Promise.all([
+        context.waitForEvent("page"),
+        context.waitForEvent("response", res => res.url().includes("/usage/year-review")),
         entry.getByText("生成 2026 年终总结").click(),
       ]);
-      assert.equal(download.suggestedFilename(), "abacat-2026.html");
+      await report.waitForLoadState();
       assert.equal(response.status(), 200);
       assert.match(response.headers()["cache-control"], /no-store/);
+      assert.match(response.headers()["content-disposition"], /^inline/);
+      assert.match(response.headers()["content-security-policy"], /script-src 'sha256-/);
       assert.equal(reads, 1);
-      const report = await context.newPage();
-      await report.setViewportSize({ width: 390, height: 844 });
+      assert.deepEqual(downloads, []);
       const outbound = [];
       report.on("request", req => outbound.push(req.url()));
-      await report.setContent(fs.readFileSync(await download.path(), "utf8"));
+      report.on("download", file => downloads.push(file.suggestedFilename()));
       assert.equal(await report.locator("section").count(), 5);
       for (const name of ["年度总览", "缓存效率", "编码节奏", "工具版图", "年度花费"]) {
         assert.ok((await report.locator("body").innerText()).includes(name));
@@ -1335,11 +1338,43 @@ async function checkYearReview(browser) {
         await report.setViewportSize({ width, height: width <= 390 ? 690 : 900 });
         assert.equal(await report.evaluate(() => document.documentElement.scrollWidth), width);
       }
+      const images = report.getByRole("button", { name: "下载图片集" });
+      assert.equal(await images.count(), 1);
+      async function exportImages() {
+        const [file] = await Promise.all([report.waitForEvent("download"), images.click()]);
+        const zip = fs.readFileSync(await file.path());
+        const checksums = [];
+        let offset = 0;
+        for (const name of ["01-overview", "02-cache", "03-rhythm", "04-tools", "05-spending"]) {
+          assert.equal(zip.readUInt32LE(offset), 0x04034b50);
+          const start = offset + 30 + zip.readUInt16LE(offset + 26);
+          assert.equal(zip.toString("utf8", offset + 30, start), name + ".png");
+          const png = zip.subarray(start, start + zip.readUInt32LE(offset + 18));
+          assert.equal(png.readUInt32BE(0), 0x89504e47);
+          assert.deepEqual([png.readUInt32BE(16), png.readUInt32BE(20)], [1080, 1440]);
+          const crc = require("node:zlib").crc32(png);
+          assert.equal(crc, zip.readUInt32LE(offset + 14));
+          checksums.push(crc);
+          offset = start + png.length;
+        }
+        assert.equal(zip.readUInt32LE(offset), 0x02014b50);
+        assert.equal(zip.readUInt16LE(zip.length - 12), 5);
+        return checksums;
+      }
+      const original = await exportImages();
+      assert.deepEqual(downloads, ["abacat-2026.zip"]);
+      assert.equal(new Set(original).size, 5);
+      await report.setViewportSize({ width: 390, height: 844 });
       await report.getByText("按 Agent 看", { exact: true }).click();
       assert.equal(await report.locator("#model").isVisible(), false);
       const agent = report.locator("#agent");
       await agent.locator('label[for="agent10"]').click();
       assert.match(await agent.locator(".month-line:visible").innerText(), /11月/);
+      const changed = await exportImages();
+      assert.deepEqual(downloads, ["abacat-2026.zip", "abacat-2026.zip"]);
+      assert.deepEqual(original.slice(0, 4), changed.slice(0, 4));
+      assert.notEqual(original[4], changed[4]);
+      assert.equal(reads, 1);
       assert.deepEqual(outbound, []);
       await report.close();
       await entry.getByLabel("关闭年终总结入口").click();

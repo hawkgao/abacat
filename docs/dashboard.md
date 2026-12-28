@@ -47,14 +47,19 @@ open matching sessions. When a session switches models, each model gets its own 
 
 ## 2026 year in review
 
-On the Usage home page, administrators can select **Download 2026 recap** to save
-`abacat-2026.html`. Open it offline on a computer or swipe through five screens on a phone.
+On the Usage home page, administrators can select **View 2026 recap** to open the HTML
+report in a new tab. Opening it starts no downloads.
+
+Select **Download images** to save one `abacat-2026.zip` created in your browser. Extract
+the five 1080 × 1440 PNGs and share them in order, 01 through 05. The archive contains
+only the images. The spending card uses the selected model or Agent view and month.
+
 The report covers the first through last recorded dates in 2026 across all visible
 local and synced devices, independent of current filters. It includes aggregate usage
 and estimated USD costs at public API rates. It does not reflect subscription charges.
-Review these figures before sharing the file. No report is uploaded.
+Review these figures before sharing the images. No report is uploaded.
 
-After installing or updating, let the collector finish a sync before downloading the report.
+After installing or updating, let the collector finish a sync before opening the report.
 It backfills conversation turns and tool calls from all readable logs, including those older
 than 90 days. Deleted logs cannot be recovered without a readable copy.
 

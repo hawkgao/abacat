@@ -185,6 +185,14 @@ test("a standalone report uses only aggregate values and escapes shared labels",
     for (const calls of [0, 2, 3]) assert.ok(html.includes(`<strong>${calls}*</strong>`));
     assert.match(html, /default-src 'none'/);
     assert.match(html, /class="amount">—</);
+    const preview = renderYearReview({ ...report, tools }, language, true);
+    assert.equal(preview.match(/id="export-images"/g).length, 1);
+    assert.ok(preview.includes(language === "en" ? "Download images" : "下载图片集"));
+    assert.doesNotMatch(preview, /private-(device|host|model)|<img|https?:\/\//);
+    const script = preview.match(/<script>([^]*?)<\/script>/)[1];
+    const hash = require("node:crypto").createHash("sha256").update(script).digest("base64");
+    assert.ok(preview.includes("script-src 'sha256-" + hash + "'"));
+    assert.ok(!script.includes("img src=x"));
     assert.doesNotMatch(html, /private-(device|host|model)|undefined|NaN|Infinity|<script|<img|https?:\/\//);
   }
 });

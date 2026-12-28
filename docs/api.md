@@ -195,6 +195,10 @@ no 2026 records. Pass `lang=en` for English. It includes all visible devices, re
 of dashboard filters. Guests receive 403 and signed-out requests receive 401.
 External read tokens do not grant access.
 
+The dashboard passes `preview=1` to display the HTML report inline, or a message when
+there are no records. **Download images** creates one `abacat-2026.zip` in the browser
+with five 1080 × 1440 PNG files only. It does not request the data again.
+
 ## Usage comparison
 
 Signed-in administrators and guests can request `GET /api/v1/usage?format=compare&preset=7d` on the dashboard origin.

@@ -147,3 +147,21 @@ mark { background: linear-gradient(transparent 61%, #ffe461 61%) }
   section { break-after: page }
   nav { display: none }
 }
+.export {
+  position: fixed; top: max(1rem, env(safe-area-inset-top)); right: 4vw;
+  display: grid; justify-items: end; gap: .4rem; z-index: 1;
+}
+.export button {
+  display: flex; align-items: center; gap: .45rem; padding: .68rem 1.1rem;
+  font: inherit; font-size: .93rem; font-weight: 700; border-radius: 2rem;
+  border: 0; color: white; background: #171822; cursor: pointer; box-shadow: 0 .2rem .6rem #16101e22;
+}
+.export button:hover { background: #392c50 }
+.export button:focus-visible { outline: .18rem solid #1948de; outline-offset: .18rem }
+.export button:disabled { cursor: progress; opacity: .65 }
+.export svg { width: 1.12rem; height: 1.12rem }
+.export span:not(:empty) { background: white; color: #a21d10; padding: .6rem; border-radius: .5rem }
+@media screen {
+  body:has(.export) section { padding-top: calc(3.8rem + env(safe-area-inset-top)) }
+}
+@media print { .export { display: none } }

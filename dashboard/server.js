@@ -768,20 +768,27 @@ function createServer({ dataDir, origin, revision = null, trustedProxy = false, 
         throw new HttpError(403, "需要管理员登录。");
       }
       const { readYearReview } = require("./year-review.js");
+      const preview = url.searchParams.get("preview") === "1";
+      const language = url.searchParams.get("lang") === "en" ? "en" : "zh-CN";
       const review = readYearReview(usageOptions());
       res.setHeader("Cache-Control", "private, no-store");
       if (!review.activeDays) {
+        if (preview) {
+          res.writeHead(200, { "Content-Type": "text/plain; charset=utf-8" });
+          return res.end(language === "en" ? "No usage recorded in 2026." : "2026 年暂无用量记录。");
+        }
         res.writeHead(204);
         return res.end();
       }
-      const { renderYearReview } = require("./year-review-html.js");
+      const { renderYearReview, previewPolicy } = require("./year-review-html.js");
       review.tools = review.devices.some(d => d.local) ? require("./year-tools.js").readYearTools()
         : { servers: [] };
-      const body = Buffer.from(renderYearReview(review, url.searchParams.get("lang") === "en" ? "en" : "zh-CN"));
+      const body = Buffer.from(renderYearReview(review, language, preview));
+      if (preview) res.setHeader("Content-Security-Policy", previewPolicy + "; frame-ancestors 'none'");
       res.writeHead(200, {
         "Content-Type": "text/html; charset=utf-8",
         "Content-Length": body.length,
-        "Content-Disposition": 'attachment; filename="abacat-2026.html"',
+        "Content-Disposition": (preview ? "inline" : "attachment") + '; filename="abacat-2026.html"',
       });
       return res.end(body);
     }

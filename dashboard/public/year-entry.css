@@ -41,7 +41,6 @@ abacat-review .year-generate::before {
   background: currentColor;
   clip-path: polygon(50% 0,62% 35%,100% 50%,62% 63%,50% 100%,37% 63%,0 50%,37% 35%);
 }
-abacat-review [role=status]:not(:empty) { flex-basis: 100%; color: var(--danger); font-size: var(--font-body); }
 .mobile-scroll > abacat-review { margin: .5rem 0; }
 .mobile-scroll > abacat-review button { min-height: 2.75rem; }
 @media (prefers-reduced-motion: no-preference) {

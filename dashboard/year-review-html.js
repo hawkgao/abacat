@@ -1,6 +1,15 @@
 "use strict";
 
+const { createHash } = require("node:crypto");
 const fs = require("node:fs");
+const { imageZip } = require("./year-zip.js");
+const { installImages } = require("./year-images.js");
+
+// Only the fixed exporter can run. Report values are never interpolated into JS.
+const exporter = `(${installImages})(${imageZip});`.replace(/\r\n?/g, "\n");
+const digest = createHash("sha256").update(exporter).digest("base64");
+const offlinePolicy = "default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'";
+const previewPolicy = `${offlinePolicy}; script-src 'sha256-${digest}'`;
 const path = require("node:path");
 const css = fs.readFileSync(path.join(__dirname, "year-review.css"), "utf8");
 const { shiftDate } = require("./public/usage-days.mjs");
@@ -64,7 +73,7 @@ function spotlight(label, title, caption, key, plot) {
     <p>${escape(caption)}</p><div class="legend">${key.map(k => `<span>${escape(k)}</span>`).join("")}</div>${plot}</div>`;
 }
 
-function renderYearReview(data, language = "zh-CN") {
+function renderYearReview(data, language = "zh-CN", preview = false) {
   const { daily, from, to, cache, peakDay, totalTokens, devices, agents, models, tools, spend } = data;
   const t = language === "en" ? (_, en) => en : zh => zh;
   const months = Array.from({ length: 12 }, (_, m) => t(`${m + 1}月`, new Date(Date.UTC(2026, m))
@@ -179,14 +188,16 @@ function renderYearReview(data, language = "zh-CN") {
   return `<!doctype html>
 <html lang="${language}"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="${preview ? previewPolicy : offlinePolicy}">
 <title>${t("账房猫 · 2026 年终总结", "Abacat · Wrapped 2026")}</title><style>${css}</style></head><body>
 ${pages.map((body, i) => `<section id="p${i + 1}" aria-label="${chapters[i]}"><div class="spread">
   <aside><h1>${headings[i]}</h1><nav>${nav(i)}</nav></aside>
   <article class="${i === 4 ? "bill" : "card"}">
   ${i === 4 ? "" : `<header><div><b>账房猫</b> Abacat</div><div>Wrapped 2026　·　0${i + 1}/05</div></header>`}
   ${body}</article><footer>${notes}　·　${t("公开 API 估算，非订阅账单", "API estimates, not subscription bills")}</footer>
-  </div></section>`).join("")}</body></html>`;
+  </div></section>`).join("")}
+${preview ? `<div class="export"><button id="export-images" type="button"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4"/></svg>${t("下载图片集", "Download images")}</button><span role="status" id="export-status"></span></div>
+<script>${exporter}</script>` : ""}</body></html>`;
 }
 
 function spendPage({ data, spend, t, period, months }) {
@@ -235,4 +246,4 @@ function spendPage({ data, spend, t, period, months }) {
     </div>`;
 }
 
-module.exports = { renderYearReview };
+module.exports = { renderYearReview, previewPolicy };
