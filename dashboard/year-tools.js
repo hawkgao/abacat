@@ -13,7 +13,7 @@ const publicServers = new Map([
 ]);
 
 function readYearTools(year = 2026) {
-  // Initial collection can skip older transcripts, even for an otherwise populated year.
+  // Local transcripts cannot establish coverage of deleted logs or other devices.
   const missing = { builtin: null, mcp: null, subagents: null, servers: [], partial: true };
   let db;
   try {

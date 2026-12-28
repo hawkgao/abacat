@@ -42,10 +42,17 @@ sessions without task metadata (`missingSessions` and `missingTokens`), and the 
 daily and session token totals (`ungroupedTokens`). An empty list covers received usage only. Check each
 device's last sync separately. A failed check returns `null`. Scheduled collection logs gaps and failures.
 
+On first install or after upgrading, one `abacat ledger sync` backfills conversation turns
+and tool, MCP and subagent calls from all readable history. Large archives can take longer
+on the first pass. Subsequent syncs skip unchanged files. Dashboard dates do not limit collection.
+
 The local ledger keeps extracted task records when logs rotate, become unreadable or need reclassification.
 Entries without supporting source records no longer supply shared names. The receiver matches anonymous
-metadata by ledger, source and session to retain tasks still referenced by recent usage. Name sharing
-remains a separate sender setting.
+metadata by ledger, source and session to retain tasks still referenced by usage. Anonymous
+turn counts respect the device's selected history range. A snapshot includes task metadata
+for up to 20,000 most recently active sessions. For a session with turns on more than 400
+distinct days, the receiving device marks its turn count as unknown. Neither transport limit
+applies locally. Backfilling does not expand opt-in name or tool detail sharing.
 
 Ledger sync also updates [skill invocation counts](skills.md). Full ledger backups include these records.
 The standalone pi and DSH session reports use session IDs in the `title` field.

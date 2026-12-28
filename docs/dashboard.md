@@ -54,6 +54,10 @@ local and synced devices, independent of current filters. It includes aggregate 
 and estimated USD costs at public API rates. It does not reflect subscription charges.
 Review these figures before sharing the file. No report is uploaded.
 
+After installing or updating, let the collector finish a sync before downloading the report.
+It backfills conversation turns and tool calls from all readable logs, including those older
+than 90 days. Deleted logs cannot be recovered without a readable copy.
+
 Activity hours use each session's first recorded activity in 2026. Tool calls cover local records only.
 Break down costs by model or agent and select a month for details. An asterisk marks partial data
 and a dash marks unavailable data.

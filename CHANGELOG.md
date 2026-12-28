@@ -2,6 +2,10 @@
 
 [简体中文](docs/CHANGELOG.zh.md)
 
+## 1.3.1 - 2026-12-28
+
+- Backfill conversation turns and tool, MCP and subagent calls from all readable logs on the first sync after installation or upgrade. Annual reviews now include records older than 90 days.
+
 ## 1.3.0 - 2026-12-27
 
 - Administrators can download a standalone 2026 year in review with usage, cache efficiency, coding activity, tools and estimated API costs.

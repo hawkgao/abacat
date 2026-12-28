@@ -359,6 +359,40 @@ test("syncToolHistory writes incrementally and readLocalTools returns normalized
   }
 });
 
+test("tool sync imports old transcripts on first and later scans and reuses unchanged files", async (t) => {
+  const dir = tempDir("abacat-tools-backfill-");
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  t.mock.method(os, "homedir", () => dir);
+  const db = new DatabaseSync(":memory:");
+  t.after(() => db.close());
+  db.exec("CREATE TABLE settings (key TEXT PRIMARY KEY, value TEXT)");
+  const sync = () => syncToolHistory(db, { sources: ["claude"] });
+  const writeOld = (sessionId, name, day) => {
+    const file = path.join(dir, ".claude/projects/demo", sessionId + ".jsonl");
+    const timestamp = day + "T12:00:00Z";
+    writeJsonl(file, [{
+      type: "assistant", sessionId, timestamp,
+      message: { content: [{ type: "tool_use", id: sessionId, name }] },
+    }]);
+    const date = new Date(timestamp);
+    fs.utimesSync(file, date, date);
+  };
+  const names = () => readLocalTools(db, "dev-1").calls.map((call) => call.name).sort();
+
+  writeOld("first", "Read", "2020-01-01");
+  await sync();
+  assert.deepEqual(names(), ["Read"]);
+
+  writeOld("restored", "Bash", "2019-01-01");
+  await sync();
+  assert.deepEqual(names(), ["Bash", "Read"]);
+
+  db.exec("UPDATE tool_files SET checked_at=0");
+  await sync();
+  assert.deepEqual(names(), ["Bash", "Read"]);
+  assert.equal(db.prepare("SELECT COUNT(*) AS n FROM tool_files WHERE checked_at=0").get().n, 2);
+});
+
 test("return sizes preserve the distribution regardless of call order", async (t) => {
   const dir = tempDir("abacat-tools-distribution-");
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));

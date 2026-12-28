@@ -679,7 +679,8 @@ test("recent task coverage separates missing tasks from ungrouped usage without 
 test("SSH retains anonymous tasks on partial re-indexing and withdrawal of names", t => {
   const f = taskPeerFixture(t);
   f.push({ taskNames: f.names });
-  const newer = { ...f.report, revision: 3, taskSessions: [] };
+  // A later partial re-index must also retain tasks older than the incremental window.
+  const newer = { ...f.report, revision: 3, lastSync: "2025-02-01T12:00:00Z", taskSessions: [] };
   f.push({ report: newer, taskNames: null });
   const read = () => adminReport(f.params, f.options);
   assert.equal(read().summary.sessionCount, 1);

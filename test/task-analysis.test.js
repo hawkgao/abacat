@@ -203,6 +203,59 @@ test("collector derives projects, trusted titles, rounds, child merging and cate
   assert.equal(overridden.categories.find((row) => row.id === 1).sessions, 1);
 });
 
+test("old transcripts backfill annual calls and turns without widening signed history or shared names", async (t) => {
+  const f = fixture(t);
+  const { syncToolHistory } = require("../lib/tool-history.js");
+  const { readYearTools } = require("../dashboard/year-tools.js");
+  const { readYearReview } = require("../dashboard/year-review.js");
+  const now = Date.parse("2026-12-31T20:00:00Z");
+  put(f.db, "last_sync", now);
+  const addSession = (session, date) => {
+    const file = path.join(f.env.CLAUDE_CONFIG_DIR, "projects", "-alpha", session + ".jsonl");
+    const timestamp = date + "T12:00:00Z";
+    const time = Date.parse(timestamp);
+    writeLines(file, [
+      { type: "user", sessionId: session, timestamp, uuid: session, cwd: path.join(f.root, "alpha"),
+        message: { role: "user", content: "Review the code" } },
+      { type: "custom-title", sessionId: session, customTitle: "Release preparation" },
+      { type: "assistant", sessionId: session, timestamp, message: { content:
+        ["Read", "mcp__github__list", "Task"].map(name => ({ type: "tool_use", name, id: session + name })) } },
+    ]);
+    fs.utimesSync(file, new Date(time), new Date(time));
+    f.fact({ source: "claude", session, time });
+  };
+  const sync = async () => {
+    await syncTaskHistory(f.db, { sources: ["claude"], now });
+    await syncToolHistory(f.db, { sources: ["claude"] });
+  };
+  addSession("prior", "2025-12-31");
+  addSession("winter", "2026-01-01");
+  await sync();
+  const review = () => readYearReview({ incoming: [] });
+  assert.equal(review().rounds, 1);
+  assert.equal(readYearTools().builtin, 1);
+
+  addSession("spring", "2026-04-01");
+  await sync();
+  f.db.exec("UPDATE task_files SET checked_at=0");
+  await sync();
+  assert.equal(f.db.prepare("SELECT COUNT(*) AS n FROM task_files WHERE checked_at=0").get().n, 3);
+  const annual = review();
+  assert.deepEqual([annual.rounds, annual.roundsPartial, annual.totalTokens], [2, false, 200]);
+  const tools = readYearTools();
+  assert.deepEqual([tools.builtin, tools.mcp, tools.subagents], [2, 2, 2]);
+  const encode = (report, version, window) => Buffer.from(JSON.stringify({ ...report, window }));
+  const { report } = snapshotPayload(f.db, {}, encode);
+  assert.equal(report.taskSessions.length, 3);
+  const old = report.taskSessions.find(item => item.key === taskKey(f.device, "claude", "winter"));
+  assert.deepEqual(old.turns, { "2026-01-01": 1 });
+  assert.deepEqual(taskNames(f.db, report.taskSessions), { projects: {}, titles: {} });
+  assert.doesNotMatch(JSON.stringify(report.taskSessions), /Release preparation|Review the code|alpha|winter/);
+  const range = { since: "2026-04-01", start: Date.parse("2026-04-01T00:00:00Z") };
+  const restricted = snapshotPayload(f.db, {}, encode, 2, undefined, report => filterHistory(report, range));
+  assert.deepEqual(restricted.report.taskSessions.map(item => item.turns), [{ "2026-04-01": 1 }]);
+});
+
 test("task collection retains missing paths and archives without double-counting turns or sharing stale names", async (t) => {
   const f = fixture(t);
   const { now, at, alphaLocal } = seedSessions(t, f);
@@ -660,6 +713,29 @@ test("multiple metadata rows for one session merge categories by priority", (t) 
   assert.equal(item.category, 1);
   assert.equal(item.title, "调研方案");
   assert.equal(item.turnsKnown, true);
+});
+
+test("large task histories respect v2 bounds without losing local turns or failing sync", t => {
+  const f = fixture(t);
+  taskSchema(f.db);
+  const first = Date.parse("2024-01-01T12:00:00Z");
+  f.db.exec(`
+    WITH RECURSIVE ids(n) AS (VALUES(0) UNION ALL SELECT n+1 FROM ids WHERE n<20000)
+    INSERT INTO task_sessions(file_id,source,session,turns_known,first_at,last_at)
+      SELECT 'file','codex','session-'||n,1,${first},${first}+CASE WHEN n=400 THEN 400*86400000 ELSE n END FROM ids;
+    WITH RECURSIVE days(n) AS (VALUES(0) UNION ALL SELECT n+1 FROM days WHERE n<400)
+    INSERT INTO task_turns SELECT 'file','codex','session-400','turn-'||n,${first}+n*86400000 FROM days;
+  `);
+  const key = taskKey(f.device, "codex", "session-400");
+  const encode = (report, version, window) => Buffer.from(JSON.stringify({ ...report, window }));
+  const sent = JSON.parse(snapshotPayload(f.db, {}, encode).parts[0].body);
+  validateSnapshot(sent, { version: 2, ledgerId: f.device });
+  assert.equal(sent.taskSessions.length, 20000);
+  assert.equal(sent.taskSessions.some(item => item.key === taskKey(f.device, "codex", "session-0")), false);
+  const session = sent.taskSessions.find(item => item.key === key);
+  assert.equal(session.turnsKnown, false);
+  assert.deepEqual(session.turns, {});
+  assert.equal(readLocalTasks(f.db, f.device).get(key).turns, 401);
 });
 
 test("signed history limits drop older task metadata before forwarding", () => {
