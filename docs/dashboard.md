@@ -22,7 +22,7 @@ regardless of share. Longer lists show the top four and group the rest under **O
 
 ## Usage comparison
 
-Open **Compare** (`#compare`) next to Usage. The date range and single-device selection carry over within the tab. Today and yesterday show hourly trends. Other ranges default to daily values. Request counts use daily data. Single-day charts include just that date, and the table and CSV omit growth against the previous day.
+Open **Compare** (`#compare`) next to Usage. The date range and single-device selection carry over within the tab. Today and Last 24 hours show hourly trends. Last 24 hours includes the current hour and the preceding 23 hours. Totals use only reported hours. Request counts use daily data. Single-day charts include just that date, and the table and CSV omit growth against the previous day.
 
 - Tokens show each interval’s usage. Costs accumulate from the start of the selection. **Weekly** groups count back seven days at a time from the end date. **Monthly** uses calendar months. Both show daily averages for tokens and requests, and cumulative cost at each group’s end. **Share** uses each group’s known usage.
 - Future and unreported hours remain blank. Remote devices may only have hourly totals beyond the latest 24 hours. Select **Devices** to see these totals. Model and agent trends use available hourly details. Whole-day totals use daily reports.
@@ -150,8 +150,9 @@ dashboard can also read matching logs within a size limit for a timeline and cat
 After signing in, open **Tools & skills** (`#tools`) on desktop or tap **Tools** in the
 bottom bar on a phone. Guests can browse rankings and details with the original tool,
 MCP server and skill names. Desktop uses the shared date range. Choose today,
-yesterday, the last 7, 30 or 90 days, or a custom range of up to 90 days including both dates.
-The arrows move by the length of the selected period. On a phone, choose the last 7, 30 or 90 days.
+the last 24 hours, the last 7, 30 or 90 days, or a custom range of up to 90 days including both dates.
+The arrows move by the length of a calendar range. Last 24 hours only counts calls known to fall
+inside the window. A note flags any daily tool or skill records omitted at the cutoff. On a phone, choose the last 7, 30 or 90 days.
 Both views support device and agent filters and exclude hidden devices.
 
 On a phone, tap a row to expand its metrics. Under an MCP server, tap a tool for its
@@ -353,14 +354,15 @@ and open **API guide** for request examples.
   successful collection, and a recently synced device can show an empty day.
 - **Tokens by model** — View counts by exact model ID across tools and selected
   visible devices. Missing model details from older snapshots or logs are flagged.
-- **Charts and tables** — For **Today** and **Yesterday**, the line shows the
-  cumulative estimate since midnight and each bar shows one hour of tokens.
-  The axis spans the day in the dashboard time zone. Future hours and hours
+- **Charts and tables** — For **Today** and **Last 24 hours**, the line shows the
+  cumulative estimate from the start of the period and each bar shows one hour of tokens.
+  The axis uses the dashboard time zone. Future hours and hours
   with no reports stay blank. Hover, tap or use the arrow keys to select an
   hour on both charts. Open **Hourly breakdown** for hourly and cumulative
   costs. Other ranges use daily charts and **Daily breakdown**. Older devices
-  may report only some hours. Charts include the hours received, while the
-  summary uses each device's daily report in its own time zone.
+  may report only some hours. Charts include the hours received. Calendar
+  totals use daily reports in each device's own time zone. To see the previous calendar day,
+  choose **Today** and click the left arrow.
 - **Devices and breakdown** — Pick from **All devices** followed by display names
   in natural order. Usage rankings follow the totals. Under **Device breakdown**,
   expand a tool row to see each model's tokens and estimated USD.

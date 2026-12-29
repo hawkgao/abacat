@@ -50,7 +50,7 @@ node report.js daily --json
 
 匿名登录后可请求 `GET /api/v1/tools`，可选 `format=mobile`。两种请求均返回手机排行字段，保留工具、MCP 服务和技能原名，可按日期、设备和 Agent 筛选。访客传入 `project` 或 `diagnose=1`、写入 `/tools/actions` 时返回 403。
 
-- `GET /api/v1/tools` 向管理员返回完整的工具、MCP 与 Skill 统计。可选 `preset`（`today`、`yesterday`、`7d`、`30d`、`90d`，省略日期时默认 `30d`，电脑看板传入当前共享日期，初始为 `7d`）或成对 `from`/`to`（含首尾最多 90 天），以及 `device`、`agent`、`project` 和 `diagnose=1`。电脑端的 `range.lastSync` 为当前设备范围内最新的同步时间（ISO 字符串，无记录时为 `null`）。响应包含 `range`、`diagnosed`、`filters`、`coverage`、`summary`、`rankings` 与 `impacts`；`recommendations` 仅在传入 `diagnose=1` 时按需计算。覆盖数区分可分析、缺本地记录和缺远端明细的账本会话。建议的 `sessionKeys` 仅包含当前范围内可打开的会话。Skill 缺少关联证据时 `assocRequests` 和 `assocTokens` 为 `null`。
+- `GET /api/v1/tools` 向管理员返回完整的工具、MCP 与 Skill 统计。可选 `preset`（`today`、`24h`、`yesterday`、`7d`、`30d`、`90d`，省略日期时默认 `30d`，电脑看板传入当前共享日期，初始为 `7d`）或成对 `from`/`to`（含首尾最多 90 天），以及 `device`、`agent`、`project` 和 `diagnose=1`。电脑端的 `range.lastSync` 为当前设备范围内最新的同步时间（ISO 字符串，无记录时为 `null`）。响应包含 `range`、`diagnosed`、`filters`、`coverage`、`summary`、`rankings` 与 `impacts`；`recommendations` 仅在传入 `diagnose=1` 时按需计算。覆盖数区分可分析、缺本地记录和缺远端明细的账本会话。建议的 `sessionKeys` 仅包含当前范围内可打开的会话。Skill 缺少关联证据时 `assocRequests` 和 `assocTokens` 为 `null`。
 - 管理员请求 `GET /api/v1/tools?format=mobile` 可获取手机排行。日期、设备和 Agent 筛选与电脑相同。响应只含 `range`、`filters`（设备和 Agent）、`coverage`、`summary` 和 `rankings`。排行及 MCP 子行省略 `sessionKeys` 和 `agents`。手机模式不计算诊断和优化效果，传入 `diagnose=1` 或 `project` 时返回 400。
 - `PUT /api/v1/tools/actions` 需要管理员会话和同源请求，接受 `{"key":"<actionKey>","ruleId":"<ruleId>","status":"optimized|dismissed|snoozed|active"}`。标记时原样传回建议中的 `deviceId`、`projectKey`、`agent`、`category`、`targetName`、`targetKind`、`cohort`。效果追踪独立比较标记前后各 30 天的同类样本。缺少可比样本或直接指标时保持 `collecting`。
 
@@ -180,6 +180,11 @@ API 默认关闭。`--enable-external-api` 仅设置初始值。网页保存的�
 只返回可见设备。`daily[].tools` 按 Agent 提供 Token、估算费用、请求数、`modelTokens` 及可用时的 `modelCosts`。
 每个模型的费用字段为 `costUSD` 和 `costPartial`。不含会话内容或按模型拆分的请求数。该格式仅用于看板会话。
 
+电脑看板的 `format=panel`、`format=compare`、会话、工具和任务接口都支持 `preset=24h`。
+它沿用手机的当前小时及此前 23 小时。用量对比返回 `rolling: true`、24 个 `hourStarts` 和对应的 `hourly`，`daily` 为空。
+会话明细和缓存查询使用 `from`、`to` 和 `rolling=1`。若部分工具或技能日汇总无法拆分，忽略这些记录并返回 `coverage.rollingPartial: true`。
+跨越边界且只有日汇总的远端任务轮次标为未知。`preset=yesterday` 仍可查前一自然日。
+
 选择今天或昨天时（包括 `from` 和 `to` 相同的自选日期），响应会带上
 `hourStarts` 和 `elapsedHours`。`hourStarts` 是 ISO 时间戳，沿用用量页的看板本地时区
 与自然日小时轴，包含夏令时变动。`elapsedHours` 是截至当前小时的起点数。
@@ -192,7 +197,7 @@ API 默认关闭。`--enable-external-api` 仅设置初始值。网页保存的�
 ## 会话分析
 
 管理员登录后可用 `GET /api/v1/usage/sessions?from=YYYY-MM-DD&to=YYYY-MM-DD`。
-打开会话页时，可传 `preset`（`today`、`yesterday`、`7d`、`30d`、`90d`），或在成对的 `from` 和 `to` 上加 `scope=1`。两种请求都可按 `device` 筛选，响应另含 `scope`，提供 `from`、`to`、`today`、`timezone` 和可见设备 `devices`。
+打开会话页时，可传 `preset`（`today`、`24h`、`yesterday`、`7d`、`30d`、`90d`），或在成对的 `from` 和 `to` 上加 `scope=1`。两种请求都可按 `device` 筛选，响应另含 `scope`，提供 `from`、`to`、`today`、`timezone` 和可见设备 `devices`。
 其他筛选和详情请求使用不带 `scope` 的起止日期。
 范围含首尾两天，最长 90 天。可按 `device`、`agent`、`model` 筛选。
 会话列表与详情沿用 `entryPoint` 表示创建会话的跨平台 Agent，目前支持 `"orca"`。
@@ -211,7 +216,7 @@ API 默认关闭。`--enable-external-api` 仅设置初始值。网页保存的�
 
 ## 任务分析
 
-`GET /api/v1/tasks/summary` 不登录也可读取，只返回汇总白名单：项目数、主会话数、按类别的会话数和 Token、`tokenKnown`。可传 `preset`（`today`、`yesterday`、`7d`、`30d`、`90d`）或成对的 `from` 和 `to`（含首尾、最长 90 天），可加 `device` 和 `agent`。响应不含项目名称、项目排名、会话标题、轮次、逐条记录、会话标识、设备标识或 Agent 明细。
+`GET /api/v1/tasks/summary` 不登录也可读取，只返回汇总白名单：项目数、主会话数、按类别的会话数和 Token、`tokenKnown`。可传 `preset`（`today`、`24h`、`yesterday`、`7d`、`30d`、`90d`）或成对的 `from` 和 `to`（含首尾、最长 90 天），可加 `device` 和 `agent`。响应不含项目名称、项目排名、会话标题、轮次、逐条记录、会话标识、设备标识或 Agent 明细。
 
 管理员登录后可用 `GET /api/v1/tasks`，参数相同。仅管理员响应提供顶层 `lastSync`，含义同工具报告的 `range.lastSync`。返回 `summary`（项目数、主会话数、已知轮次、`roundsPartial`、Token、`tokenKnown`）、`categories`、`projects`（含 `id`、`name`、`kind`、`detail`、会话数、轮次、Token）、`sessions`（主会话的 `id`、标题、项目、设备、Agent、类别、轮次、Token、最后活动时间和 `rawCount`）以及 `devices`、`agents`。只有账本用量而没有日志的会话计入「记录缺失」类别和项目，不计入会话数，也不出现在 `sessions`。Qoder 的 `tokenKnown` 为 `false`。`PATCH /api/v1/tasks/session` 接收 `{"id":"<32 位会话 ID>","category":0..6}` 保存人工类别修正，`category: null` 清除修正。`PATCH /api/v1/tasks/project` 接收 `{"id":"<16 位项目 ID>","name":"...","mergeInto":"<项目 ID>"}` 保存显示名或合并目标。这些接口要求管理员会话和同源写入，不向 guest、外部令牌或小组件开放。
 

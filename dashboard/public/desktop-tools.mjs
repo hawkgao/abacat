@@ -198,6 +198,10 @@ export function createDesktopTools(deps) {
     `;
     const notes = [tx(`工具日志覆盖 ${c.analyzedSessions} / ${c.ledgerSessions} 个账本会话。`,
       `Tool logs cover ${c.analyzedSessions} of ${c.ledgerSessions} ledger sessions.`)];
+    if (c.rollingPartial) {
+      notes.push(tx("部分记录只有日期，已略过无法确认在最近 24 小时内的调用。",
+        "Some records only have dates. Calls that could fall outside the last 24 hours are excluded."));
+    }
     if (c.missingLogSessions > 0) {
       notes.push(tx(`本机有 ${c.missingLogSessions} 个会话缺少可用工具记录。`,
         `${c.missingLogSessions} local sessions have no usable tool records.`));
@@ -548,7 +552,7 @@ export function createDesktopTools(deps) {
     sessionOrigin = { key: item.actionKey, scroll: window.scrollY };
     openSessions({
       scope: { today, timezone, devices },
-      filters: { from, to, device, agent, sessionKeys: item.sessionKeys },
+      filters: { from, to, device, agent, rolling: preset === "24h", sessionKeys: item.sessionKeys },
       preset,
     });
   }

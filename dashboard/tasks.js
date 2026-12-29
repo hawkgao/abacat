@@ -1,6 +1,6 @@
 "use strict";
 
-const { localDay, usagePeriod } = require("./data.js");
+const { localDay, usagePeriod, rollingBounds, senderDates } = require("./data.js");
 const { dayBounds, summarizeHour } = require("../lib/ledger-query.js");
 const { readSessions } = require("./sessions.js");
 const { openLedger } = require("../lib/ledger-store.js");
@@ -24,12 +24,12 @@ function selection(params, now) {
   if (agent !== undefined && !/^[\w-]{1,64}$/.test(agent)) throw invalid;
   let period, bounds;
   try {
-    period = usagePeriod({ preset, from, to }, localDay(new Date(now)));
-    bounds = dayBounds(period);
+    period = usagePeriod({ preset, from, to }, localDay(new Date(now)), false, now);
+    bounds = period.rolling ? rollingBounds(now) : dayBounds(period);
   } catch {
     throw invalid;
   }
-  return { preset, device, agent, from: period.from, to: period.to, today: period.today, bounds };
+  return { rolling: period.rolling, preset, device, agent, from: period.from, to: period.to, today: period.today, bounds };
 }
 
 function sumDays(turns, from, to) {
@@ -61,6 +61,7 @@ function readMetadata(sel, meta, taskReports = [], privateNames = false) {
       }
     } finally { db.close(); }
   } catch { /* missing or unreadable ledger leaves sessions as missing logs */ }
+  const range = sel.rolling ? senderDates(sel.bounds) : sel;
   for (const report of taskReports) {
     const names = namesByDevice.get(report.deviceId);
     for (const item of report.entries ?? []) {
@@ -71,7 +72,8 @@ function readMetadata(sel, meta, taskReports = [], privateNames = false) {
         projectKind: item.projectKind, projectDetail: null, category: item.category,
         title: names?.titles[item.key] ?? null, parent: item.parent,
         firstAt: item.firstAt, lastAt: item.lastAt, turnsKnown: item.turnsKnown,
-        turns: item.turnsKnown ? sumDays(item.turns, sel.from, sel.to) : null,
+        turns: item.turnsKnown && (!sel.rolling || (item.firstAt >= sel.bounds.start && item.lastAt < sel.bounds.end))
+          ? sumDays(item.turns, range.from, range.to) : null,
       });
     }
   }
@@ -152,6 +154,7 @@ function buildReport(params, options = {}, privateNames = false) {
   const now = options.now ?? Date.now();
   const sel = selection(params, now);
   const sessionParams = new URLSearchParams({ from: sel.from, to: sel.to });
+  if (sel.rolling) sessionParams.set("rolling", "1");
   if (sel.device) sessionParams.set("device", sel.device);
   const result = readSessions(sessionParams, {
     incoming: options.incoming ?? [], prefs: options.prefs ?? {}, now,

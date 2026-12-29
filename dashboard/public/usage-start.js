@@ -33,7 +33,7 @@ export async function startDashboard(requests, appearance, { prepare, dateFilter
   function sessionScope(filters = {}) {
     if (!panel) return;
     const { from, to, today, timezone, devices, activeDevice } = panel;
-    return { scope: { today, timezone, devices }, filters: { from, to, device: activeDevice, ...filters },
+    return { scope: { today, timezone, devices }, filters: { from, to, device: activeDevice, ...filters, rolling: panel.rolling },
       preset: view.querySelector("[data-preset][aria-pressed=true]")?.dataset.preset };
   }
 

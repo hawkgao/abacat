@@ -1,11 +1,11 @@
 "use strict";
 
-const { dayBounds, hourMs, hourStart, validReportModel } = require("../lib/ledger-query.js");
+const { dayBounds, hourMs, validReportModel } = require("../lib/ledger-query.js");
 const { sessionId, counters, addCounters } = require("../lib/session-report.js");
 const { addCache, emptyCache } = require("../lib/cache-usage.js");
 const { validSessionUsage, validSessionMetrics } = require("../lib/snapshot.js");
 const { configuredProviders } = require("../lib/source-config.js");
-const { defaultStaleAfterSeconds, deviceReports, latestSync, localDay, rowCache, summarize, usagePeriod } = require("./data.js");
+const { defaultStaleAfterSeconds, deviceReports, latestSync, localDay, rowCache, summarize, usagePeriod, rollingBounds, senderDates } = require("./data.js");
 const { HttpError } = require("./http.js");
 
 const selectors = new Set(["from", "to", "rolling", "device", "agent", "model", "id"]);
@@ -14,7 +14,7 @@ const scopeSelectors = new Set(["preset", "from", "to", "scope", "device"]);
 function selection(params, now, cacheOnly = false) {
   const today = localDay(new Date(now));
   const query = Object.fromEntries(params);
-  const { preset, scope, id, agent, device, model, rolling } = query;
+  const { preset, scope, id, agent, device, model, rolling: explicitRolling } = query;
   const scoped = !cacheOnly && (preset !== undefined || scope !== undefined);
   const allowed = scoped ? scopeSelectors : selectors;
   const invalid = new HttpError(400, "请选择有效的会话范围。");
@@ -22,23 +22,18 @@ function selection(params, now, cacheOnly = false) {
       (scope !== undefined && (scope !== "1" || preset !== undefined)) ||
       (cacheOnly && ["agent", "model", "id"].some(key => params.has(key))) ||
       (id !== undefined && !/^[a-f0-9]{32}$/.test(id)) || (model && !validReportModel(model)) ||
-      (rolling !== undefined && rolling !== "1")) throw invalid;
+      (explicitRolling !== undefined && explicitRolling !== "1")) throw invalid;
   let period;
   try {
-    period = usagePeriod(query, today);
+    period = usagePeriod(query, today, false, now);
   } catch {
     throw invalid;
   }
   const { from, to } = period;
   if (!from || !to) throw invalid;
-  const end = hourStart(now) + hourMs;
-  const bounds = rolling ? { start: end - 24 * hourMs, end } : dayBounds({ from, to });
-  // Calendar dates follow the same sender-local labels as the daily report.
-  // A rolling window instead selects absolute hours, across sender time zones.
-  const range = rolling ? {
-    from: new Date(bounds.start - 12 * hourMs).toISOString().slice(0, 10),
-    to: new Date(bounds.end - 1 + 14 * hourMs).toISOString().slice(0, 10),
-  } : { from, to };
+  const rolling = period.rolling || explicitRolling;
+  const bounds = rolling ? rollingBounds(now) : dayBounds({ from, to });
+  const range = rolling ? senderDates(bounds) : { from, to };
   return { id, agent, device, model, rolling, range, bounds, from, to, today, scoped };
 }
 

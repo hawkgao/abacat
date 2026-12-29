@@ -9,7 +9,7 @@ const { adjacentPeriod } = require("../dashboard/public/usage-days.mjs");
 test("report navigation keeps the span and restores presets at today's boundary", () => {
   const today = "2025-01-01";
   const shift = (from, to, direction) => adjacentPeriod({ from, to, today }, direction);
-  assert.deepEqual(shift(today, today, -1), { from: "2024-12-31", to: "2024-12-31", preset: "yesterday" });
+  assert.deepEqual(shift(today, today, -1), { from: "2024-12-31", to: "2024-12-31" });
   assert.deepEqual(shift("2024-12-31", "2024-12-31", 1), { from: today, to: today, preset: "today" });
   for (const days of [7, 30, 90]) {
     const from = shiftDate(today, 1 - days);
@@ -64,6 +64,10 @@ test("trend hour labels preserve local clock time and distinguish repeated hours
 });
 
 test("trend day ticks keep the endpoints and distribute labels across the range", () => {
+  for (let start = 0; start < 24; start++) {
+    const hours = Array.from({ length: 24 }, (_, i) => String((start + i) % 24).padStart(2, "0") + ":00");
+    assert.deepEqual(trendTickIndices(24, { hours }), [0, 4, 8, 12, 16, 20, 23]);
+  }
   assert.deepEqual(trendTickIndices(0), []);
   assert.deepEqual(trendTickIndices(1), [0]);
   assert.deepEqual(trendTickIndices(7), [0, 1, 2, 3, 4, 5, 6]);

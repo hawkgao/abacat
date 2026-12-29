@@ -2,6 +2,10 @@
 
 [简体中文](docs/CHANGELOG.zh.md)
 
+## 1.5.1 - 2026-12-29
+
+- Select Last 24 hours across Usage, Compare, Sessions, Tools & skills and Tasks on desktop.
+
 ## 1.5.0 - 2026-12-29
 
 - Create a usage card on your phone with a QR code linking to Abacat on GitHub. Costs, devices and sessions stay off the image.

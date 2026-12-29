@@ -1,6 +1,6 @@
 "use strict";
 
-const { localDay, usagePeriod } = require("./data.js");
+const { localDay, usagePeriod, rollingBounds, senderDates } = require("./data.js");
 const { dayBounds } = require("../lib/ledger-query.js");
 const { readSessions } = require("./sessions.js");
 const fs = require("node:fs");
@@ -33,12 +33,12 @@ function parseSelection(params, now, guest) {
   if (diagnose !== undefined && diagnose !== "0" && diagnose !== "1") throw invalid;
   let period, bounds;
   try {
-    period = usagePeriod({ preset, from, to }, localDay(new Date(now)));
-    bounds = dayBounds(period);
+    period = usagePeriod({ preset, from, to }, localDay(new Date(now)), false, now);
+    bounds = period.rolling ? rollingBounds(now) : dayBounds(period);
   } catch {
     throw invalid;
   }
-  return { preset: preset ?? null, from: period.from, to: period.to, device, agent, project,
+  return { rolling: period.rolling, preset: preset ?? null, from: period.from, to: period.to, device, agent, project,
     diagnose: diagnose === "1", rankingsOnly, bounds };
 }
 
@@ -55,6 +55,7 @@ function readSkillEvents(db, deviceId, bounds) {
 
 function querySessions(sel, options) {
   const params = new URLSearchParams({ from: sel.from, to: sel.to });
+  if (sel.rolling) params.set("rolling", "1");
   if (sel.device) params.set("device", sel.device);
   return readSessions(params, { ...options, includeScope: true, includeTasks: !sel.rankingsOnly,
     includeToolPeers: true, includeLastSync: !sel.rankingsOnly });
@@ -78,6 +79,7 @@ function applyOverrides(meta, overrides) {
 }
 
 function reportData(sel, fullData, overrides) {
+  const peerRange = sel.rolling ? senderDates(sel.bounds) : sel;
   let taskMeta, localId = null;
   if (!sel.rankingsOnly) {
     taskMeta = new Map();
@@ -101,11 +103,27 @@ function reportData(sel, fullData, overrides) {
     }
     for (const peer of fullData.toolPeers) {
       if (!visible.has(peer.deviceId) || peer.deviceId === localId) continue;
-      const rows = require("../lib/peer-tools.js").readPeerTools(db, peer, sel);
+      const rows = require("../lib/peer-tools.js").readPeerTools(db, peer, peerRange);
       if (!rows) continue;
       for (const [id, session] of rows.sessions) result.sessions.set(id, session);
       for (const row of rows.calls) result.calls.push(row);
       for (const event of rows.skillEvents) result.skillEvents.push(event);
+    }
+    if (sel.rolling) {
+      // Calls and remote skills are daily buckets. Never prorate a bucket
+      // straddling the cutoff. Local skill events already have exact times.
+      const { start, end } = sel.bounds;
+      function within(row) {
+        const session = result.sessions.get(row.sessionKey);
+        if (session?.lastAt < start || session?.firstAt >= end) return false;
+        const day = row.deviceId === localId && row.day ? dayBounds({ from: row.day, to: row.day }) : null;
+        if (Math.max(session?.firstAt ?? 0, day?.start ?? 0) >= start &&
+            Math.min(session?.lastAt ?? Infinity, (day?.end ?? Infinity) - 1) < end) return true;
+        result.rollingPartial = true;
+        return false;
+      }
+      result.calls = result.calls.filter(within);
+      result.skillEvents = result.skillEvents.filter(row => row.deviceId === localId || within(row));
     }
     return result;
   } finally {
@@ -203,6 +221,7 @@ function toolsReport(params, options = {}) {
       .sort((a, b) => a.name.localeCompare(b.name, "en", { numeric: true, sensitivity: "base" })),
   };
   const coverage = {
+    ...(data.rollingPartial ? { rollingPartial: true } : {}),
     ledgerSessions: rangeSessions.length,
     analyzedSessions,
     missingLogSessions,
@@ -228,8 +247,8 @@ function toolsReport(params, options = {}) {
     : null;
   const impacts = [];
   for (const { from, to, actions: group } of impactWindows(actions, now)) {
-    const inside = from === sel.from && to === sel.to;
-    const window = { ...sel, from, to, bounds: dayBounds({ from, to }) };
+    const inside = !sel.rolling && from === sel.from && to === sel.to;
+    const window = { ...sel, rolling: false, from, to, bounds: dayBounds({ from, to }) };
     const history = inside ? fullData : querySessions(window, queryOptions);
     const logs = inside ? data : reportData(window, history, overrides);
     impacts.push(...evaluateImpacts({

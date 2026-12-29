@@ -146,7 +146,7 @@ export function createDesktopCompare(deps) {
       vendor: t("厂商", "Provider"),
     })[dim];
   const key = () => (state.mode === "model" ? state.by : state.mode);
-  const supportsCalls = () => state.mode !== "model" && !state.filters.model.length;
+  const supportsCalls = () => !report?.rolling && state.mode !== "model" && !state.filters.model.length;
   const metrics = () => ({
     tokens: t("Token 用量", "Tokens"),
     cost: t("估算 USD", "Est. USD"),
@@ -266,7 +266,7 @@ export function createDesktopCompare(deps) {
   function ring() {
     const days = Math.min(data.n, state.window || data.n);
     mix = distribution(data.list, days);
-    const title = dateSpan(data.dates.at(-days), report.to);
+    const title = report.rolling ? t("最近 24 小时", "Last 24 hours") : dateSpan(data.dates.at(-days), report.to);
     const options = { full: t("所选时段", "Full period") };
     if (data.n > 7) options.last7 = t("末 7 天", "Last 7 days");
     if (data.n > 30) options.last30 = t("末 30 天", "Last 30 days");
@@ -403,7 +403,7 @@ export function createDesktopCompare(deps) {
         cols.share,
         ...(data.n > 1 ? [cols.before, cols.after, cols.rate, cols.pp + t("（百分点）", " (pp)")] : []),
         t("部分已知", "Partial"),
-        ...data.dates,
+        ...(report.rolling ? [t("最近 24 小时", "Last 24 hours")] : data.dates),
       ],
       ...sorted().map((r) => [
         r.name,
@@ -423,7 +423,8 @@ export function createDesktopCompare(deps) {
     const link = document.createElement("a");
     const url = URL.createObjectURL(new Blob(["\ufeff", csv], { type: "text/csv;charset=utf-8;" }));
     link.href = url;
-    link.download = `abacat-${key()}-${state.metric}-${report.from}-${report.to}.csv`;
+    const period = report.rolling ? "24h-" + report.hourStarts.at(-1).slice(0, 13) + "Z" : report.from + "-" + report.to;
+    link.download = `abacat-${key()}-${state.metric}-${period}.csv`;
     link.click();
     setTimeout(() => URL.revokeObjectURL(url), 3000);
   }
@@ -448,8 +449,8 @@ export function createDesktopCompare(deps) {
       t("计算方式", "Calculation details"),
       `<div class="guide">
       <h3>${t("趋势与占比", "Trends and shares")}</h3><p>${t(
-        "今天和昨天按小时显示，其他日期按天显示。请求数仅按天汇总。费用从所选时段起累计；Token 与请求数可切至「累计」查看累加曲线。按周从结束日期往前每 7 天分组，按月使用自然月，非累计模式下 Token 和请求数取日均。占比按组内全部已知用量计算，选择折线或搜索明细不改变分母。",
-        "Today and yesterday show hourly data. Other dates and requests use daily totals. Cost accumulates from the start of the range; switch tokens or requests to Cumulative for running totals. Weeks count back from the end date. In non-cumulative mode, weeks and calendar months show daily averages for tokens and requests. Shares use each bucket’s known usage, even when lines are hidden."
+        "今天和最近 24 小时按小时显示。请求数仅按天汇总。费用从所选时段起累计；Token 与请求数可切至「累计」查看累加曲线。按周从结束日期往前每 7 天分组，按月使用自然月，非累计模式下 Token 和请求数取日均。占比按组内全部已知用量计算，选择折线或搜索明细不改变分母。",
+        "Today and the last 24 hours show hourly data. Requests use daily totals. Cost accumulates from the start of the range; switch tokens or requests to Cumulative for running totals. Weeks count back from the end date. In non-cumulative mode, weeks and calendar months show daily averages for tokens and requests. Shares use each bucket’s known usage, even when lines are hidden."
       )}</p>
       <h3>${t("日均与占比变化", "Growth and share change")}</h3><p>${data.note}</p><p>${t(
         "单日不显示日均增幅。2 至 13 天与上一等长时段比较，满 14 天时比较首、末各 7 天。日均增幅为相对变化，占比变化用百分点表示。前期为零且本期有用量时标为「新增」。",
@@ -801,12 +802,13 @@ export function createDesktopCompare(deps) {
     try {
       const next = await api("/usage?format=compare&" + dates.params(), { signal: controller.signal });
       if (!active || controller.signal.aborted) return;
-      if (!report || report.from !== next.from || report.to !== next.to) {
+      if (!report || report.from !== next.from || report.to !== next.to || report.rolling !== next.rolling) {
         state.bucket = "day";
         state.window = 0;
         if (!state.pins) state.focus = null;
       }
       report = next;
+      if (report.rolling && state.metric === "calls") state.metric = "tokens";
       if (lastSingle !== usageDevice.value) {
         lastSingle = usageDevice.value;
         state.filters.device = lastSingle ? [lastSingle] : [];

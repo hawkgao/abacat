@@ -17,7 +17,6 @@ export function adjacentPeriod({ from, to, today }, direction) {
   const end = shiftDate(start, days - 1);
   const until = end > today ? today : end;
   const since = until === end ? start : shiftDate(until, 1 - days);
-  const preset = until === today ? { 1: "today", 7: "7d", 30: "30d", 90: "90d" }[days]
-    : days === 1 && until === shiftDate(today, -1) ? "yesterday" : undefined;
+  const preset = until === today ? { 1: "today", 7: "7d", 30: "30d", 90: "90d" }[days] : undefined;
   return { from: since, to: until, ...(preset ? { preset } : {}) };
 }

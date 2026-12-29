@@ -20,7 +20,10 @@ const periodLabel = (row, full = false) => row.hour ?? fmtDate(row.date, full);
 
 function hourlyRows(scope, starts, date, timeZone) {
   const labels = hourLabels(starts, timeZone, { distinguishRepeated: true });
-  return hourlyUsage(scope, starts).map((row, i) => ({ ...row, date, hour: labels[i] }));
+  const calendar = new Intl.DateTimeFormat("sv-SE", { timeZone });
+  return hourlyUsage(scope, starts).map((row, i) => ({
+    ...row, date: date ?? calendar.format(new Date(row.start)), hour: labels[i],
+  }));
 }
 
 function localizeTemplate(language) {
@@ -212,8 +215,10 @@ function deviceCard(source, from, to, format, readonly = false) {
   const synchronized = time(source.lastSync);
   if (synchronized) meta.push(t("最后同步", "Last synced") + " " + synchronized);
   const label = from === to ? t("当天暂无用量", "No usage that day") : t("所选日期暂无用量", "No usage for these dates");
-  const waiting = source.state === "waiting";
-  const state = waiting ? t("等待首次同步", "Waiting for first sync") : source.stale
+  const waiting = source.state === "waiting" && !source.lastSync;
+  const state = waiting ? t("等待首次同步", "Waiting for first sync")
+    : source.state === "waiting" ? t("暂无小时数据", "Hourly data unavailable")
+    : source.state === "ready" && !source.tools.length ? t("暂无分时工具明细", "Hourly tool details unavailable") : source.stale
     ? t("离线期间的用量尚未同步。", "Usage while offline has not been synced.") : label;
   const empty = `<div class="source-empty"><p>${state}</p>${waiting && !readonly ? copyCommand(source.kind === "local" ? "abacat ledger sync" : "abacat peers setup", t) : ""}</div>`;
   const details = meta.length ? `<div class="source-meta">${meta.join('<span class="separator">·</span>')}</div>` : "";
@@ -312,9 +317,9 @@ function renderUsagePanel(result, { language = "en", device = "", preset = "", r
     daily: source.daily ?? (source.state === "ready" ? [{ ...source, date: from }] : []),
   }));
   const { totalTokens, costUSD, costPartial, cache } = sumUsage(measured);
-  const days = rangeDays(from, to);
+  const days = result.rolling ? 1 : rangeDays(from, to);
   const { hourStarts } = result;
-  const rows = hourStarts ? hourlyRows(measured, hourStarts, from, timezone) : dailyUsage(measured, { from, to });
+  const rows = hourStarts ? hourlyRows(measured, hourStarts, result.rolling ? null : from, timezone) : dailyUsage(measured, { from, to });
   const latest = rows.findLastIndex(row => row.totalTokens != null);
   const selected = hourStarts ? latest : rows.length - 1;
   const totals = escapeHTML(exact(totalTokens));
@@ -327,7 +332,8 @@ function renderUsagePanel(result, { language = "en", device = "", preset = "", r
   const tools = new Map();
   const models = new Map();
   const platforms = new Map();
-  let incompleteModels = false;
+  let incompleteModels = result.rolling && measured.some(source =>
+    source.totalTokens != null && source.tools.reduce((sum, tool) => sum + tool.totalTokens, 0) !== source.totalTokens);
   for (const source of measured) for (const tool of source.tools) {
     const previous = tools.get(tool.id);
     tools.set(tool.id, { ...tool, totalTokens: (previous?.totalTokens ?? 0) + tool.totalTokens });
@@ -368,11 +374,11 @@ function renderUsagePanel(result, { language = "en", device = "", preset = "", r
   const changes = {
     "usage-dashboard": { attrs: { "data-timezone": timezone } },
     "usage-as-of": { attrs: { hidden: !synchronized }, content: synchronized ? t("数据截至", "Data as of") + " " + synchronized : "" },
-    "date-previous": { attrs: { disabled: from <= "0001-01-01", title: single ? t("前一天", "Previous day") : t("上一时段", "Previous period"),
+    "date-previous": { attrs: { disabled: result.rolling || from <= "0001-01-01", title: single ? t("前一天", "Previous day") : t("上一时段", "Previous period"),
       "aria-label": single ? t("前一天", "Previous day") : t("上一时段", "Previous period") } },
     "date-next": { attrs: { disabled: to >= today, title: single ? t("后一天", "Next day") : t("下一时段", "Next period"),
       "aria-label": single ? t("后一天", "Next day") : t("下一时段", "Next period") } },
-    "usage-period": { content: single ? fmtDate(from, true) : `${fmtDate(from, true)} – ${fmtDate(to, from.slice(0, 4) !== to.slice(0, 4))}` },
+    "usage-period": { content: result.rolling ? t("最近 24 小时", "Last 24 hours") : single ? fmtDate(from, true) : `${fmtDate(from, true)} – ${fmtDate(to, from.slice(0, 4) !== to.slice(0, 4))}` },
     "date-custom": { attrs: { disabled: false, "data-selected": !preset } },
     "usage-device": { attrs: { disabled: visible.length < 2 && !activeDevice }, content: `<option value="">${t("全部设备", "All devices")}</option>` +
       deviceChoices(visible, language).map((source) =>
@@ -444,7 +450,7 @@ function renderUsagePanel(result, { language = "en", device = "", preset = "", r
   };
   const markup = renderTemplate(templates.get(language)
     .replace(/(data-preset="([^"]+)") aria-pressed="(?:true|false)"/g, (_, attr, candidate) => `${attr} aria-pressed="${candidate === preset}"`), changes);
-  return { from, to, today, timezone, autoRefreshSeconds, activeDevice,
+  return { from, to, today, timezone, autoRefreshSeconds, activeDevice, ...(result.rolling ? { rolling: true } : {}),
     devices: (readonly ? visible : sources).map(({ id, name, stale, hidden }) => ({ id, name, stale, hidden })), markup };
 }
 

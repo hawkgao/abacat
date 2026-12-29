@@ -105,6 +105,15 @@ test("single-day trends use only measured calendar hours, preserving daily total
   const devices = run({ mode: "device" });
   assert.ok(devices.list[1].series.every(v => v === null));
   assert.ok(run().list.find(r => r.name === "C").series.every(v => v === null));
+
+  // A rolling selection uses only measured hours, even if calendar totals exist.
+  Object.assign(response, { rolling: true, to: shiftDate(from, 1), elapsedHours: 24 });
+  assert.deepEqual([...choices(response, "en").model.keys()], ["A", "B"]);
+  assert.equal(run().total, 18);
+  assert.equal(run({ mode: "device" }).total, 30);
+  assert.equal(run({ mode: "agent" }).total, 18);
+  assert.equal(run().bins.length, 24);
+  assert.deepEqual(run().list[0].daily, [12]);
 });
 
 test("cost curves accumulate from the selected start, while shares use each bucket", () => {

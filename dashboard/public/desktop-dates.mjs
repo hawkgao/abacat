@@ -1,7 +1,7 @@
 import { adjacentPeriod, rangeDays } from "./usage-days.mjs";
 
 const reportPresets = [
-  ["today", "今天", "Today"], ["yesterday", "昨天", "Yesterday"],
+  ["today", "今天", "Today"], ["24h", "最近 24 小时", "Last 24 hours"],
   ["7d", "最近 7 天", "Last 7 days"], ["30d", "最近 30 天", "Last 30 days"],
   ["90d", "最近 90 天", "Last 90 days"],
 ];
@@ -112,15 +112,16 @@ export function createReportDates(view, { byId, dateFilter, language, showMessag
       }).format(new Date(lastSync));
       stamp.replaceChildren(t("数据截至", "Data as of") + " ", time);
     }
+    const rolling = dateFilter.value.preset === "24h";
     const single = from === to;
     const end = to.slice(from.slice(0, 4) === to.slice(0, 4) ? 5 : 0);
-    get("period").textContent = (single ? from : `${from} – ${end}`).replaceAll("-", "/");
+    get("period").textContent = rolling ? t("最近 24 小时", "Last 24 hours") : (single ? from : `${from} – ${end}`).replaceAll("-", "/");
     const previous = get("previous"), next = get("next");
     previous.title = single ? t("前一天", "Previous day") : t("上一时段", "Previous period");
     next.title = single ? t("后一天", "Next day") : t("下一时段", "Next period");
     for (const button of [previous, next]) button.setAttribute("aria-label", button.title);
     const active = document.activeElement;
-    previous.disabled = from <= "0001-01-01";
+    previous.disabled = rolling || from <= "0001-01-01";
     next.disabled = to >= today;
     get("stepper").hidden = false;
     get("date-start").max = get("date-end").max = today;

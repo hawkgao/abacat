@@ -59,7 +59,7 @@ guest requests use that dashboard's report. A source failure or a device mismatc
 
 Signed-in guests can use `GET /api/v1/tools` with or without `format=mobile`. Both return the mobile ranking fields with original tool, MCP server and skill names. Guests can filter by date, device and agent. Requests with `project` or `diagnose=1` and writes to `/tools/actions` return 403.
 
-- `GET /api/v1/tools` returns the full tools, MCP and Skill report for administrators for `preset` (`today`, `yesterday`, `7d`, `30d`, `90d`, default `30d` when dates are omitted) or paired `from`/`to` (up to 90 inclusive days), plus optional `device`, `agent`, `project`, and `diagnose=1`. The desktop dashboard sends the shared date range, initially `7d`. Desktop reports include the latest sync within the selected devices in `range.lastSync` (ISO string or `null`). The response includes `range`, `diagnosed`, `filters`, `coverage`, `summary`, `rankings` and `impacts`; `recommendations` is computed on demand when `diagnose=1`. Coverage separates analyzed ledger sessions from missing local logs and unavailable remote details. Recommendation `sessionKeys` include only navigable sessions in scope. Skill `assocRequests` and `assocTokens` are `null` when attribution is unavailable.
+- `GET /api/v1/tools` returns the full tools, MCP and Skill report for administrators for `preset` (`today`, `24h`, `yesterday`, `7d`, `30d`, `90d`, default `30d` when dates are omitted) or paired `from`/`to` (up to 90 inclusive days), plus optional `device`, `agent`, `project`, and `diagnose=1`. The desktop dashboard sends the shared date range, initially `7d`. Desktop reports include the latest sync within the selected devices in `range.lastSync` (ISO string or `null`). The response includes `range`, `diagnosed`, `filters`, `coverage`, `summary`, `rankings` and `impacts`; `recommendations` is computed on demand when `diagnose=1`. Coverage separates analyzed ledger sessions from missing local logs and unavailable remote details. Recommendation `sessionKeys` include only navigable sessions in scope. Skill `assocRequests` and `assocTokens` are `null` when attribution is unavailable.
 - Administrators can request `GET /api/v1/tools?format=mobile` with the same date, device and agent filters. The response contains only `range`, `filters` (devices and agents), `coverage`, `summary` and `rankings`. Ranking rows and nested MCP tools omit `sessionKeys` and `agents`. Mobile requests skip diagnostics and impact comparisons and reject `diagnose=1` or `project` with HTTP 400.
 - `PUT /api/v1/tools/actions` requires a same-origin administrator session and accepts `{"key":"<actionKey>","ruleId":"<ruleId>","status":"optimized|dismissed|snoozed|active"}`. When marking a recommendation, return its `deviceId`, `projectKey`, `agent`, `category`, `targetName`, `targetKind` and `cohort` unchanged. Impact comparisons use matching samples over the 30 days before and after each marker independently of the selected dates. Insufficient evidence keeps the verdict at `collecting`.
 
@@ -209,6 +209,14 @@ The response bounds describe the selection. For 1–13 days, `sources[].daily` a
 For visible devices only, `daily[].tools` includes agent totals, request counts, `modelTokens` and, where available, `modelCosts` with `costUSD` and `costPartial`.
 This dashboard session format omits session content and per-model request counts.
 
+Desktop panel, comparison, session, tool and task requests accept `preset=24h`.
+Like the phone, it includes the current hour and the preceding 23 hours. Comparison returns
+`rolling: true`, 24 `hourStarts`, aligned `hourly` values and an empty `daily` array.
+Session details and cache requests use `from`, `to` and `rolling=1`. Tool and skill day totals
+that cannot be split at the cutoff are omitted and flagged with `coverage.rollingPartial: true`.
+Remote task rounds are unknown when only overlapping daily totals are available.
+`preset=yesterday` still selects the previous calendar day.
+
 For a selection of today or yesterday, including equal `from` and `to` dates, the response includes
 `hourStarts` and `elapsedHours`. The hour starts are ISO timestamps on the same dashboard-local
 calendar axis as the usage panel, including daylight saving transitions. `elapsedHours` counts
@@ -222,7 +230,7 @@ the selected day. `daily` still provides the preceding interval.
 ## Session analysis
 
 Signed-in administrators can request `GET /api/v1/usage/sessions?from=YYYY-MM-DD&to=YYYY-MM-DD`.
-To open the session list, send `preset` (`today`, `yesterday`, `7d`, `30d`, `90d`) or add
+To open the session list, send `preset` (`today`, `24h`, `yesterday`, `7d`, `30d`, `90d`) or add
 `scope=1` to paired `from` and `to` dates. Both accept an optional `device` and return
 a `scope` containing `from`, `to`, `today`, `timezone` and visible `devices`.
 For other filters and session details, use explicit dates without `scope`.
@@ -249,7 +257,7 @@ and a fully unknown amount is `null`. An absent `cache` object differs from a re
 
 ## Task analysis
 
-`GET /api/v1/tasks/summary` is available without signing in and returns only a whitelisted aggregate: project count, main session count, session counts and tokens by category, and `tokenKnown`. Accepts `preset` (`today`, `yesterday`, `7d`, `30d`, `90d`) or paired `from` and `to` dates (inclusive, up to 90 days), plus optional `device` and `agent`. The response contains no project names, rankings, session titles, rounds, row-level records, session identifiers, device identifiers or agent breakdown.
+`GET /api/v1/tasks/summary` is available without signing in and returns only a whitelisted aggregate: project count, main session count, session counts and tokens by category, and `tokenKnown`. Accepts `preset` (`today`, `24h`, `yesterday`, `7d`, `30d`, `90d`) or paired `from` and `to` dates (inclusive, up to 90 days), plus optional `device` and `agent`. The response contains no project names, rankings, session titles, rounds, row-level records, session identifiers, device identifiers or agent breakdown.
 
 Administrators can read `GET /api/v1/tasks` with the same parameters. Only this administrator response includes a top-level `lastSync` with the same meaning as `range.lastSync` in the tools report. It returns `summary` (projects, main sessions, known rounds, `roundsPartial`, tokens, `tokenKnown`), `categories`, `projects` (`id`, `name`, `kind`, `detail`, sessions, rounds, tokens), `sessions` (main-session `id`, title, project, device, agent, category, rounds, tokens, last activity and `rawCount`), `devices` and `agents`. Ledger sessions without transcript metadata count toward the missing-log category and project but not the session count, and are omitted from `sessions`. Qoder reports `tokenKnown: false`. `PATCH /api/v1/tasks/session` accepts `{"id":"<32-char session ID>","category":0..6}` to persist a manual category, or `category: null` to clear it. `PATCH /api/v1/tasks/project` accepts `{"id":"<16-char project ID>","name":"...","mergeInto":"<project ID>"}` to rename or merge a project. These endpoints require an administrator session and same-origin writes; guests, external tokens and widgets cannot read them.
 

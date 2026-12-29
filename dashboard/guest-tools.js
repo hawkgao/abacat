@@ -49,8 +49,9 @@ function compact({ range, filters, coverage, summary, rankings }, selection, dev
     range: { preset: selection.preset, from: selection.from, to: selection.to,
       today: label(range.today), timezone: label(range.timezone) },
     filters: { devices, agents: filters.agents.map(a => ({ id: label(a.id), name: label(a.name) })) },
-    coverage: metrics(coverage, ["ledgerSessions", "analyzedSessions", "missingLogSessions",
-      "remoteSessionsWithoutToolLogs", "localToolSessions"]),
+    coverage: { ...(selection.rolling && coverage.rollingPartial === true ? { rollingPartial: true } : {}),
+      ...metrics(coverage, ["ledgerSessions", "analyzedSessions", "missingLogSessions",
+      "remoteSessionsWithoutToolLogs", "localToolSessions"]) },
     summary: metrics(summary, ["totalToolCalls", "totalErrors", "totalBytes", "mcpServers", "skills", "totalTokens"]),
     rankings: {
       builtins: rankings.builtins.map(tool),
@@ -102,7 +103,8 @@ function createGuestToolsSource(source, local, request = fetch) {
     const sel = parseSelection(params, Date.now(), true);
     const devices = readDeviceDirectory(options).sources.filter(d => !d.hidden).map(({ id, name }) => ({ id, name }));
     if (sel.device && !devices.some(d => d.id === sel.device)) throw new HttpError(400, "请选择有效的设备。");
-    const query = new URLSearchParams({ from: sel.from, to: sel.to, format: "mobile" });
+    const query = new URLSearchParams(sel.rolling ? { preset: "24h", format: "mobile" }
+      : { from: sel.from, to: sel.to, format: "mobile" });
     if (sel.device) query.set("device", sel.device);
     if (sel.agent) query.set("agent", sel.agent);
     const key = query.toString();

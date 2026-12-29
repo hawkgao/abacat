@@ -678,6 +678,7 @@ test("task date presets include both calendar boundaries and keep sync time priv
     assert.equal(summary.categories.reduce((sum, category) => sum + category.tokens, 0), tokens);
     assert.equal(Object.hasOwn(summary, "lastSync"), false);
   }
+  assert.equal(admin({ preset: "24h" }).summary.tokens, 1);
   assert.equal(admin({ preset: "today", device: f.device }).lastSync, iso(localSync));
   assert.equal(admin({ preset: "today", device: remote }).lastSync, iso(remoteSync));
   assert.equal(admin({ preset: "today" }, { [remote]: { hidden: true } }).lastSync, iso(localSync));

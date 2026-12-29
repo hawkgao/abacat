@@ -102,12 +102,13 @@ async function checkReportDates(browser, endpoint) {
       await id("as-of time").waitFor();
       assert.equal(await id("as-of time").getAttribute("datetime"), initial.lastSync);
       assert.deepEqual(await id("presets button").allTextContents(),
-        ["今天", "昨天", "最近 7 天", "最近 30 天", "最近 90 天", "自定义"]);
+        ["今天", "最近 24 小时", "最近 7 天", "最近 30 天", "最近 90 天", "自定义"]);
       const day = offset => new Date(Date.parse(initial.today) + offset * 86_400_000).toISOString().slice(0, 10);
       assert.equal(initial.from, day(-6));
-      for (const [value, start, end] of [["today", 0, 0], ["yesterday", -1, -1], ["30d", -29, 0], ["90d", -89, 0]]) {
+      for (const [value, start, end] of [["today", 0, 0], ["24h", -1, 0], ["30d", -29, 0], ["90d", -89, 0]]) {
         const { from, to } = await query(() => preset(value).click(), { preset: value });
-        assert.deepEqual([from, to], [day(start), day(end)]);
+        if (value === "24h") assert.ok([day(-1), day(0)].includes(from) && to === day(0));
+        else assert.deepEqual([from, to], [day(start), day(end)]);
       }
       assert.ok(await id("next").isDisabled());
       await query(() => id("previous").click(), { from: day(-179), to: day(-90) });
@@ -283,9 +284,9 @@ async function checkMobileOrca(browser, endpoint, output) {
 
 async function checkLinkedDesktopDates(browser, endpoint) {
   const context = await contextFor(browser, endpoint, { serviceWorkers: "block" });
-  const endpoints = { usage: "usage", sessions: "usage/sessions", tools: "tools", tasks: "tasks" };
-  const prefixes = { usage: "usage", sessions: "session", tools: "tools", tasks: "tasks" };
-  const attributes = { usage: "data-preset", sessions: "data-session-preset", tools: "data-tool-preset", tasks: "data-task-preset" };
+  const endpoints = { usage: "usage", compare: "usage", sessions: "usage/sessions", tools: "tools", tasks: "tasks" };
+  const prefixes = { usage: "usage", compare: "compare", sessions: "session", tools: "tools", tasks: "tasks" };
+  const attributes = { usage: "data-preset", compare: "data-compare-preset", sessions: "data-session-preset", tools: "data-tool-preset", tasks: "data-task-preset" };
   try {
     // A second click can navigate away before the very first filter's script arrives.
     const fast = await context.newPage();
@@ -336,14 +337,15 @@ async function checkLinkedDesktopDates(browser, endpoint) {
         const range = data.range ?? data.scope ?? data;
         today ??= range.today;
         const [from, to] = [day(start), day(end)];
-        if (view !== "sessions" || data.scope) assert.deepEqual([range.from, range.to], [from, to]);
+        if (value === "24h") assert.ok([day(-1), day(0)].includes(range.from) && range.to === day(0));
+        else if (view !== "sessions" || data.scope) assert.deepEqual([range.from, range.to], [from, to]);
         const selected = value ? preset(view, value).and(page.locator("[aria-pressed=true]"))
           : custom(view).and(page.locator("[data-selected]"));
         await selected.waitFor();
         assert.deepEqual(await page.locator(`#${view} [${attributes[view]}][aria-pressed=true]`)
           .evaluateAll((buttons, attr) => buttons.map(button => button.getAttribute(attr)), attributes[view]),
           value ? [value] : []);
-        const label = (from === to ? from : `${from} – ${to.slice(from.slice(0, 4) === to.slice(0, 4) ? 5 : 0)}`)
+        const label = value === "24h" ? "Last 24 hours" : (from === to ? from : `${from} – ${to.slice(from.slice(0, 4) === to.slice(0, 4) ? 5 : 0)}`)
           .replaceAll("-", "/");
         await page.locator(`#${prefixes[view]}-period`).and(page.getByText(label, { exact: true })).waitFor();
         for (const url of requests.slice(requestIndex).filter(url => url.pathname === pathname)) checkQuery(url);
@@ -358,6 +360,11 @@ async function checkLinkedDesktopDates(browser, endpoint) {
         assert.ok(requests.every(url => url.pathname !== "/api/v1/usage"), `${entry} entry loaded usage`);
         await page.close();
         continue;
+      }
+      await check("usage", () => preset("usage", "24h").click(), "24h", -1);
+      assert.equal(await page.locator('#usage [data-preset="24h"]').innerText(), "Last 24 hours");
+      for (const view of ["compare", "sessions", "tools", "tasks", "usage"]) {
+        await check(view, nav(view), "24h", -1);
       }
       await check("usage", () => preset("usage", "90d").click(), "90d", -89);
       await check("sessions", nav("sessions"), "90d", -89);
@@ -458,7 +465,7 @@ async function checkUsageComparison(browser, endpoint, output) {
       await compare.locator(`[data-compare-preset="${preset}"][aria-pressed="true"]`).waitFor();
       await plot.locator("svg").first().waitFor();
     };
-    for (const preset of ["today", "yesterday"]) {
+    for (const preset of ["today", "24h"]) {
       await selectPeriod(preset);
       assert.equal(await compare.locator("thead th").count(), 4, "Single dates must omit full-day growth");
       for (const width of [1280, 2560, 390]) {
@@ -468,13 +475,18 @@ async function checkUsageComparison(browser, endpoint, output) {
         const ticks = await plot.locator("text").evaluateAll(nodes =>
           nodes.filter(n => /^\d\d:\d\d$/.test(n.textContent))
             .map(n => ({ label: n.textContent, ...n.getBoundingClientRect().toJSON() })));
-        assert.deepEqual([ticks[0].label, ticks.at(-1).label], ["00:00", "23:00"]);
+        if (preset === "today") assert.deepEqual([ticks[0].label, ticks.at(-1).label], ["00:00", "23:00"]);
+        else assert.equal(parseInt(ticks.at(-1).label), (parseInt(ticks[0].label) + 23) % 24);
         assert.ok(ticks.every((tick, i) => !i || tick.left > ticks[i - 1].right), "Comparison labels at " + width);
-        if (width >= 1280) assert.deepEqual(ticks.map(t => t.label), ["00:00", "04:00", "08:00", "12:00", "16:00", "20:00", "23:00"]);
+        if (preset === "today" && width >= 1280) assert.deepEqual(ticks.map(t => t.label), ["00:00", "04:00", "08:00", "12:00", "16:00", "20:00", "23:00"]);
         await capture(direct, output, `compare-${preset}-${width}`);
       }
     }
     await direct.setViewportSize({ width: 1280, height: 900 });
+    const [rollingExport] = await Promise.all([direct.waitForEvent("download"), compare.locator('[data-do="export"]').click()]);
+    assert.match(rollingExport.suggestedFilename(), /-24h-/);
+    assert.match(fs.readFileSync(await rollingExport.path(), "utf8").split("\n")[0], /Last 24 hours/);
+    await rollingExport.delete();
     await compare.locator("#compare-metric").selectOption("cost");
     assert.equal(await plot.locator("text").first().textContent(), "Cum. USD");
     await selectPeriod("30d");
@@ -740,7 +752,7 @@ async function checkHourlyCharts(page, output) {
   assert.equal(await page.locator("#chart-error").isVisible(), false);
   await capture(page, output, "usage-today");
   await page.locator("#date-previous").click();
-  await active("yesterday");
+  await page.locator("#date-custom[data-selected]").waitFor();
   await page.locator("#daily-label").click();
   assert.equal(await page.locator("#daily-rows tr").count(), 24);
   assert.equal(await page.locator("#daily-rows th").last().innerText(), "23:00");
@@ -782,8 +794,11 @@ async function checkHourlyCharts(page, output) {
   await page.setViewportSize(viewport);
   await page.locator("#date-next").click();
   await active("today");
-  await page.locator('[data-preset="yesterday"]').click();
-  await active("yesterday");
+  await page.locator('[data-preset="24h"]').click();
+  await active("24h");
+  assert.equal(await page.locator("#usage-period").innerText(), "Last 24 hours");
+  assert.equal(await chart.locator("[data-chart-index]").count(), 24);
+  await capture(page, output, "usage-24h");
   assert.equal(await page.locator("#daily-label").innerText(), "Hourly breakdown");
 }
 

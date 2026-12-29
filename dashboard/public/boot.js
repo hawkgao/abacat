@@ -70,6 +70,7 @@ function prepare(hash, locale, filters) {
       range.set("from", from);
       range.set("to", to);
       if (device) range.set("device", device);
+      if (filters.rolling) range.set("rolling", "1");
     } else if (!dateFilter.value.preset) range.set("scope", "1");
     start("/usage/sessions?" + range + "&cache=counts");
     preload("desktop-sessions.mjs", "session-view.mjs", "session-format.mjs", "usage-math.mjs", "usage-days.mjs");

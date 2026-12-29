@@ -17,7 +17,11 @@ export function hourLabels(starts, timeZone, { distinguishRepeated = false } = {
 
 export function trendTickIndices(count, { hours, limit = 7 } = {}) {
   const last = count - 1;
-  const ticks = hours?.flatMap((hour, i) => !i || i === last || /^(04|08|12|16|20):/.test(hour) ? [i] : []);
+  // A rolling axis may start just before a clock tick. Keep its end
+  // labels clear by spacing intermediate ticks from the first slot.
+  const fixedSlots = count === 24;
+  const ticks = hours?.flatMap((hour, i) =>
+    !i || i === last || (fixedSlots ? i % 4 === 0 : /^(04|08|12|16|20):/.test(hour)) ? [i] : []);
   const available = ticks?.length ?? count;
   const labels = Math.min(available, limit);
   return Array.from({ length: labels }, (_, i) => {

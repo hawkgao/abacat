@@ -1,6 +1,7 @@
 export function desktopSessionFilters(panel, { sessionEntry, sessionId, sessionLabel, sessionPlatform } = {}) {
   const { from, to, activeDevice } = panel;
   const filters = { from, to };
+  if (panel.rolling) filters.rolling = true;
   if (activeDevice) filters.device = activeDevice;
   if (sessionEntry === "platform" && sessionPlatform) {
     filters.entryPoint = sessionPlatform;
@@ -174,7 +175,7 @@ export function createUsageView(deps) {
     if (!panel) return;
     const { today, timezone, devices } = panel;
     return {
-      scope: { today, timezone, devices }, filters: filters ?? desktopSessionFilters(panel),
+      scope: { today, timezone, devices }, filters: filters ? { ...filters, rolling: panel.rolling } : desktopSessionFilters(panel),
       preset: view.querySelector("[data-preset][aria-pressed=true]")?.dataset.preset,
     };
   }

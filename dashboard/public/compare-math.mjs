@@ -64,9 +64,9 @@ export function choices(report, locale) {
   for (const device of report.sources) counts.set(device.name, (counts.get(device.name) ?? 0) + 1);
   for (const device of report.sources) {
     labels.device.set(device.id, counts.get(device.name) > 1 ? device.name + " · " + device.id.slice(-6) : device.name);
-    for (const day of device.daily) {
-      if (report.from === report.to && day.date !== report.from) continue;
-      for (const tool of day.tools) {
+    for (const period of report.rolling ? device.hourly ?? [] : device.daily) {
+      if (!report.rolling && report.from === report.to && period.date !== report.from) continue;
+      for (const tool of period?.tools ?? []) {
         labels.agent.set(tool.id, tool.name);
         for (const model of Object.keys(tool.modelTokens)) if (model) labels.model.set(model, model);
       }
@@ -87,7 +87,7 @@ function add(cell, amount, partial) {
 export function comparison(report, state, labels, locale) {
   const { from, to } = report;
   const { mode, by, filters, metric, bucket } = state;
-  const n = rangeDays(from, to);
+  const n = report.rolling ? 1 : rangeDays(from, to);
   const long = n >= 14;
   const days = long ? 7 : n;
   const single = n === 1;
@@ -113,6 +113,7 @@ export function comparison(report, state, labels, locale) {
       const hour = device.hourly?.[i];
       return !!hour && (deviceTotals || !!hour.tools || idleHour(hour));
     }) : null;
+    if (report.rolling && coverage?.includes(false)) flags.missingHours = true;
     function collect(index, tools, isHour = false) {
       function record(id, name, amount, partial) {
         if (!rows.has(id)) rows.set(id, { id, name, cells: Array(n + offset), hours: [], coverage: new Set() });
@@ -120,6 +121,9 @@ export function comparison(report, state, labels, locale) {
         const cells = isHour ? row.hours : row.cells;
         const cell = (cells[index] ??= { value: null, partial: false });
         add(cell, amount, partial);
+        if (report.rolling && isHour && !(deviceTotals && metric === "cost" && idleHour(device.hourly[index]))) {
+          add(row.cells[0] ??= { value: null, partial: false }, amount, partial);
+        }
         if (hourly) row.coverage.add(coverage);
         flags.partial ||= cell.partial;
       }
@@ -162,7 +166,7 @@ export function comparison(report, state, labels, locale) {
         }
       }
     }
-    for (const day of device.daily) {
+    if (!report.rolling) for (const day of device.daily) {
       const i = rangeDays(start, day.date) - 1;
       if (i >= 0 && i < n + offset) collect(i, day.tools);
     }
@@ -191,7 +195,7 @@ export function comparison(report, state, labels, locale) {
     row.after = last === null ? null : last / days;
     row.isNew = row.before === 0 && row.after > 0;
     row.rate = first > 0 && last !== null ? last / first - 1 : null;
-    // The daily report owns the totals. Only the plotted series uses hourly coverage.
+    // Calendar totals use daily reports. Rolling totals use the same bins as the curve.
     const coverage = [...row.coverage];
     if (coverage.some(hours => hours.slice(0, report.elapsedHours).includes(false))) flags.missingHours = true;
     const periods = bins.map(({ start, end }) => {

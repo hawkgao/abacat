@@ -38,7 +38,20 @@ function shiftDay(date, days) {
   return new Date(Date.parse(date) + days * dayMs).toISOString().slice(0, 10);
 }
 
-function usagePeriod({ date, preset, from, to }, today, mobile) {
+function rollingBounds(now) {
+  const end = hourStart(now) + hourMs;
+  return { start: end - 24 * hourMs, end };
+}
+
+// Fetch every sender-local date touching the absolute hours, then filter by time.
+function senderDates({ start, end }) {
+  return {
+    from: new Date(start - 12 * hourMs).toISOString().slice(0, 10),
+    to: new Date(end - 1 + 14 * hourMs).toISOString().slice(0, 10),
+  };
+}
+
+function usagePeriod({ date, preset, from, to }, today, mobile, now = Date.now()) {
   if (mobile) return { from: shiftDay(today, -59), to: today, today };
   if (preset === undefined && from === undefined && to === undefined) {
     const day = date === undefined ? today : date;
@@ -49,6 +62,9 @@ function usagePeriod({ date, preset, from, to }, today, mobile) {
     throw new RangeError("Choose one date selection");
   }
   if (preset !== undefined) {
+    if (preset === "24h") {
+      return { from: localDay(new Date(rollingBounds(now).start)), to: today, today, rolling: true };
+    }
     const days = presetDays.get(preset);
     if (days === undefined) throw new RangeError("Expected a supported date preset");
     const end = preset === "yesterday" ? shiftDay(today, -1) : today;
@@ -546,13 +562,65 @@ function usageToolLabeler() {
   };
 }
 
+function rollingUsage(options, period, now, compare = false) {
+  const { sumHours } = require("./public/usage-math.mjs");
+  const { prefs = {}, incoming, autoRefreshSeconds = 0, staleAfterSeconds = defaultStaleAfterSeconds } = options;
+  const bounds = rollingBounds(now);
+  const hourStarts = Array.from({ length: 24 }, (_, i) => new Date(bounds.start + i * hourMs).toISOString());
+  const labelTools = usageToolLabeler();
+  const sources = [];
+  for (const device of deviceReports({ ...senderDates(bounds), incoming, hourly: true, cache: true,
+    cacheCountsOnly: true })) {
+    const hourly = alignHours(device, now, true)?.map(hour => {
+      if (hour.totalTokens == null || Date.parse(hour.start) < device.historyStart) return null;
+      if (hour.tools) labelTools(hour.tools);
+      return hour;
+    }) ?? null;
+    const measured = hourly?.filter(Boolean) ?? [];
+    const settings = { prefs, now, staleAfterSeconds };
+    if (compare) {
+      const { id, name, hidden, lastSync } = summarize(device, [], settings);
+      if (!hidden) sources.push({ id, name, lastSync, daily: [], hourly: hourly?.map(hour => {
+        if (!hour) return null;
+        const { totalTokens, costUSD, costPartial, tools } = hour;
+        return { totalTokens, costUSD, costPartial, tools };
+      }) ?? null });
+      continue;
+    }
+    const rows = measured.flatMap(hour => (hour.tools ?? []).map(tool => ({
+      ...tool, source: tool.id, date: localDay(new Date(hour.start)),
+    })));
+    const source = summarizeRange({ ...device, rows }, period.from, period.to, settings);
+    const tools = new Map(source.tools.map(tool => [tool.id, tool]));
+    const included = new Set(measured.map(hour => Date.parse(hour.start)));
+    for (const row of device.rows ?? []) {
+      const tool = tools.get(row.source);
+      if (tool && Array.isArray(row.sessionUsage)) {
+        addPlatformUsage(tool, { sessionUsage: row.sessionUsage.filter(part => included.has(hourStart(part.lastActive))) });
+      }
+    }
+    labelTools(source.tools);
+    // Older reports may have hourly totals without per-agent details.
+    Object.assign(source, sumHours(measured), { hourly });
+    source.state = !measured.length ? "waiting" : source.totalTokens || tools.size ? "ready" : "no_usage";
+    source.costPartial ||= measured.length < hourStarts.length;
+    sources.push(source);
+  }
+  return { ...period, hourStarts, elapsedHours: hourStarts.length, timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+    autoRefreshSeconds, lastSync: latestSync(sources), sources };
+}
+
 function readUsage(options = {}) {
   const { prefs = {}, incoming, autoRefreshSeconds = 0, staleAfterSeconds = defaultStaleAfterSeconds } = options;
   const mobile = !options.external && options.mobile === true;
   const widgetTrends = !options.external && !mobile && options.widgetTrends === true;
   const now = Date.now();
   const today = localDay(new Date(now));
-  const period = widgetTrends ? { date: today } : usagePeriod(options, today, mobile);
+  const period = widgetTrends ? { date: today } : usagePeriod(options, today, mobile, now);
+  if (period.rolling) {
+    if (!options.panel || options.external) throw new RangeError("Choose a dashboard format for hourly usage");
+    return rollingUsage(options, period, now);
+  }
   const { date, from = widgetTrends ? shiftDay(date, 1 - widgetTrendDays) : date, to = date } = period;
   const axis = options.panel && !options.external ? dayHourAxis(from, to, today, now) : {};
   const { hourStarts } = axis;
@@ -584,7 +652,9 @@ function readUsage(options = {}) {
 function readUsageComparison(options) {
   const { prefs = {}, incoming, autoRefreshSeconds = 0, staleAfterSeconds = defaultStaleAfterSeconds } = options;
   const now = Date.now();
-  const { from, to, today } = usagePeriod(options, localDay(new Date(now)), false);
+  const period = usagePeriod(options, localDay(new Date(now)), false, now);
+  if (period.rolling) return rollingUsage(options, period, now, true);
+  const { from, to, today } = period;
   const axis = dayHourAxis(from, to, today, now);
   const { hourStarts } = axis;
   const days = (Date.parse(to) - Date.parse(from)) / dayMs + 1;
@@ -654,4 +724,4 @@ function readSourceDirectory({ prefs = {}, incoming, staleAfterSeconds = default
 }
 
 module.exports = { defaultStaleAfterSeconds, readDeviceDirectory, readSourceDirectory, readUsage, readUsageComparison,
-  summarizeRowCost, rowCache, deviceReports, latestSync, localDay, summarize, usagePeriod };
+  summarizeRowCost, rowCache, deviceReports, latestSync, localDay, summarize, usagePeriod, rollingBounds, senderDates };

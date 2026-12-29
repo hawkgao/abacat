@@ -23,7 +23,7 @@ const markup = `
     </div>
     <div id="session-presets" class="date-presets" role="group" aria-label="时间范围" data-en-aria-label="Date range">
       <button class="button" type="button" data-session-preset="today" aria-pressed="false" data-en="Today">今天</button>
-      <button class="button" type="button" data-session-preset="yesterday" aria-pressed="false" data-en="Yesterday">昨天</button>
+      <button class="button" type="button" data-session-preset="24h" aria-pressed="false" data-en="Last 24 hours">最近 24 小时</button>
       <button class="button" type="button" data-session-preset="7d" aria-pressed="false" data-en="Last 7 days">最近 7 天</button>
       <button class="button" type="button" data-session-preset="30d" aria-pressed="false" data-en="Last 30 days">最近 30 天</button>
       <button class="button" type="button" data-session-preset="90d" aria-pressed="false" data-en="Last 90 days">最近 90 天</button>
@@ -85,13 +85,13 @@ export function createDesktopSessions({ api, byId, dateFilter, language, mountMa
     const { from, to, device, projectName, sessionKeys } = filters;
     const evidence = Boolean(sessionKeys);
     const period = byId("session-period");
-    period.textContent = from === to ? from.replaceAll("-", "/")
+    period.textContent = filters.rolling ? t("最近 24 小时", "Last 24 hours") : from === to ? from.replaceAll("-", "/")
       : `${from.replaceAll("-", "/")} – ${to.slice(from.slice(0, 4) === to.slice(0, 4) ? 5 : 0).replaceAll("-", "/")}`;
     const active = root.ownerDocument.activeElement;
     previous.hidden = next.hidden = presets.hidden = evidence;
     byId("session-evidence").hidden = !evidence;
     byId("session-evidence-project").textContent = projectName ?? "";
-    previous.disabled = from <= minDate;
+    previous.disabled = filters.rolling || from <= minDate;
     next.disabled = to >= scope.today;
     if ((active === previous && previous.disabled) || (active === next && next.disabled)) custom.focus();
     for (const button of presets.querySelectorAll("[data-session-preset]")) {
@@ -124,6 +124,8 @@ export function createDesktopSessions({ api, byId, dateFilter, language, mountMa
         delete filters.label;
       },
     });
+    if (preset === "24h") filters.rolling = true;
+    else delete filters.rolling;
     renderScope();
     return component.load(filters, options);
   }
@@ -179,6 +181,11 @@ export function createDesktopSessions({ api, byId, dateFilter, language, mountMa
 
   presets.addEventListener("click", (event) => {
     const choice = event.target.closest("[data-session-preset]")?.dataset.sessionPreset;
+    if (choice === "24h") {
+      dateFilter.value = { preset: choice };
+      setForm(false);
+      return open();
+    }
     if (choice) changeRange(sessionDatesForPreset(scope.today, choice), choice);
   });
   custom.addEventListener("click", () => setForm(dateForm.hidden));

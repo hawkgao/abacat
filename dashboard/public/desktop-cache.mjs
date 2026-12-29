@@ -23,7 +23,7 @@ export function createDesktopCache(context, openSessions) {
         locale: () => context.language(), mode: "desktop", fetcher: (...args) => context.api(...args),
         onSessions: (filters) => openSessions(filters),
       });
-      await mounted.component.load({ from, to, device: activeDevice }, { refresh: update });
+      await mounted.component.load({ from, to, device: activeDevice, rolling: panel.rolling }, { refresh: update });
     } catch {
       if (version !== request) return;
       const message = root.ownerDocument.createElement("p");

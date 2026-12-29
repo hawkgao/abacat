@@ -184,6 +184,12 @@ test("cross-platform agents only show matched tokens in the selected device and 
   ] }]);
   assert.equal(mobileUsage(phone, 1, remote).platforms[0].totalTokens, 5);
   assert.equal(mobileUsage(phone, "24h", local).platforms[0].totalTokens, 5);
+  const rolling = readUsage({ panel: true, preset: "24h", incoming });
+  const machine = rolling.sources.find(item => item.id === local);
+  assert.equal(machine.tools.find(tool => tool.id === "codex").platformTokens.orca, 5);
+  assert.equal(desktopSessionFilters(rolling).rolling, true);
+  const sessions24 = readSessions(new URLSearchParams("preset=24h"), { incoming });
+  assert.equal(sessions24.sessions.find(s => s.deviceId === local && s.entryPoint === "orca").totalTokens, 5);
   const hidden = readUsage({ mobile: true, incoming, prefs: { [remote]: { hidden: true } } });
   assert.equal(mobileUsage(hidden, 30).platforms[0].totalTokens, 20);
   assert.ok(hidden.sources.find(item => item.id === remote).daily.every(day => !day.platforms));
@@ -611,6 +617,17 @@ test("single-day panels use dashboard midnights, including yesterday outside the
     [15, ...Array(12).fill(0), 25, ...Array(10).fill(null)]);
   assert.deepEqual(yesterday.sources[0].hourly.map(h => h?.totalTokens), [8, ...Array(22).fill(0), 10]);
   assert.equal(yesterday.sources[0].totalTokens, 18);
+  const rolling = readUsage({ panel: true, preset: "24h" });
+  assert.equal(rolling.rolling, true);
+  assert.equal(rolling.hourStarts.length, 24);
+  assert.equal(rolling.hourStarts[0], "2026-12-09T06:00:00.000Z");
+  assert.equal(rolling.hourStarts.at(-1), "2026-12-10T05:00:00.000Z");
+  assert.equal(rolling.sources[0].totalTokens, 50);
+  assert.equal(rolling.sources[0].costUSD, 3.3);
+  assert.equal(rolling.sources[0].tools[0].totalTokens, 50);
+  const compared = require("../dashboard/data.js").readUsageComparison({ preset: "24h" });
+  assert.deepEqual(compared.hourStarts, rolling.hourStarts);
+  assert.equal(compared.sources[0].hourly.reduce((sum, hour) => sum + hour.totalTokens, 0), 50);
   const older = { ledger_id: "0cdf79d1-8758-4e06-8d49-431b9661f42c", rows: [],
     lastSync: new Date(sync).toISOString(), revision: 1,
     hourly: [...yesterday.sources[0].hourly.slice(14), ...today.sources[0].hourly.slice(0, 14)] };

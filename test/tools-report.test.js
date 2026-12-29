@@ -119,6 +119,22 @@ test("tools support 90 inclusive local dates and apply device visibility to all 
   assert.throws(() => report({ preset: "90d", from: "2026-12-01" }), /工具分析/);
 });
 
+test("rolling tools count measured skills but omit ambiguous daily call buckets", t => {
+  const { report } = fixture(t, { ages: [0, 0.75, 1] });
+  const selected = report({ preset: "24h" });
+  assert.equal(selected.summary.totalTokens, 2400);
+  assert.equal(selected.summary.totalToolCalls, 6);
+  assert.equal(selected.rankings.skills[0].explicitCalls, 2);
+  const db = openLedger(true);
+  try {
+    db.prepare("UPDATE tool_sessions SET first_at = ? WHERE session = 'local-0.75'").run(now - day);
+  } finally { db.close(); }
+  const partial = report({ preset: "24h" });
+  assert.equal(partial.coverage.rollingPartial, true);
+  assert.equal(partial.summary.totalToolCalls, 3);
+  assert.equal(partial.rankings.skills[0].explicitCalls, 2);
+});
+
 test("tools count the selected day and keep optimization comparisons on their own dates", t => {
   const { report, dir, local } = fixture(t, { ages: [0, 1, 10, 89, 90] });
   setToolAction(dir, { key: "large-tool-output:demo/read", ruleId: "large-tool-output",
