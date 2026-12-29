@@ -143,6 +143,8 @@ An administrator session can use these endpoints.
 
 ## Dashboard device controls
 
+Once the dashboard receives a remote snapshot, usage, device and source lists omit the host if it has no local ledger.
+
 The administrator dashboard prefers device aliases, then reported hostnames.
 External usage and source views do not automatically use reported hostnames as
 display names. Manual aliases and existing IDs remain visible, including SSH

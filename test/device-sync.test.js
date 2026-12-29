@@ -74,7 +74,7 @@ test("device sync lists only metadata, includes waiting devices and rejects unau
   const { request, logs, base } = await dashboard(t, sandbox);
   writePeerConfig(config);
   const first = await request();
-  assert.deepEqual(first.body.devices.map(({ name }) => name), [os.hostname(), "lab", "lab"]);
+  assert.deepEqual(first.body.devices.map(({ name }) => name), ["本机", "lab", "lab"]);
   assert.deepEqual(first.body.devices.map(({ id, status, canPush }) => [id, status, canPush]), [
     ["local", "missing", false], ["peer:waiting@lab", "missing", false], ["peer:" + target, "missing", true],
   ]);

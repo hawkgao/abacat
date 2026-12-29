@@ -313,6 +313,8 @@ Run `node bin/abacat.js connect --help` for other actions. Keep the installation
 
 ## Device management
 
+If the dashboard host has no local ledger, it disappears from device lists, including **Hidden devices**, once the first remote snapshot arrives.
+
 In **Manage → Devices**, check the connection direction, address, last
 collection, receipt and push attempt. **Refresh** reloads status. Collection
 is marked stale after two hours by default.

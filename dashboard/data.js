@@ -361,7 +361,7 @@ function stale(lastSync, options) {
 }
 
 function defaultDeviceName(source, external) {
-  if (source.kind === "local") return external ? "本机" : os.hostname() || "本机";
+  if (source.kind === "local") return external || source.id === "local" ? "本机" : os.hostname() || "本机";
   // Reported hostnames are private to administrator sessions.
   if (external) return source.id.startsWith("peer:") ? "SSH" : source.id;
   if (source.kind === "peer") return source.hostName || source.peerName.split("@").at(-1);
@@ -476,6 +476,8 @@ function deviceReports({ from, to, incoming = [], config = dashboardPeers(), ...
       remotes.set(id, { id, peerName: peer, kind: "peer", aliases: [] });
     }
   }
+  // The first-run placeholder has no ledger identity and is not a reporting device.
+  if (local.id === "local" && snapshots.length) return [...remotes.values()];
   return [local, ...remotes.values()];
 }
 
@@ -484,7 +486,8 @@ function readDeviceDirectory({ incoming, prefs, staleAfterSeconds = defaultStale
   const reports = deviceReports({ incoming, metadataOnly: true, config });
   const settings = { prefs, staleAfterSeconds, now: Date.now() };
   const sources = reports.map((report) => ({ ...summarize(report, [], settings), peerName: report.peerName }));
-  return { sources, config, peerPush: reports[0].peerPush, staleAfterSeconds };
+  const local = reports.find(report => report.kind === "local");
+  return { sources, config, peerPush: local?.peerPush, staleAfterSeconds };
 }
 
 const latestSync = (devices) => devices.reduce((latest, { lastSync }) => (
@@ -573,10 +576,11 @@ function readSourceDirectory({ prefs = {}, incoming, staleAfterSeconds = default
   external = false, lookup } = {}) {
   const settings = { prefs, staleAfterSeconds, now: Date.now(), external };
   const to = localDay();
-  const [local, ...remotes] = deviceReports({ from: shiftDay(to, 1 - maxRangeDays), to, incoming, directory: true });
-  const statuses = new Map((local.sourceStatus ?? []).map((entry) => [entry.id, entry]));
-  const localDevice = summarize(local, [], settings);
-  const remoteDevices = remotes.map((remote) => {
+  const reports = deviceReports({ from: shiftDay(to, 1 - maxRangeDays), to, incoming, directory: true });
+  const local = reports.find(report => report.kind === "local");
+  const statuses = new Map((local?.sourceStatus ?? []).map((entry) => [entry.id, entry]));
+  const localDevice = local && summarize(local, [], settings);
+  const remoteDevices = reports.filter(report => report.kind !== "local").map((remote) => {
     const device = summarize(remote, [], settings);
     return { ...device, supported: new Set((remote.rows ?? []).map((row) => row.source)) };
   });
@@ -589,15 +593,15 @@ function readSourceDirectory({ prefs = {}, incoming, staleAfterSeconds = default
       const localStatus = disabled ? "disabled" : state?.status === "skipped" ? "failed"
         : ["missing", "partial"].includes(state?.status) ? state.status
         : !lastCollected ? "waiting" : stale(lastCollected, settings) ? "stale" : "ready";
-      const devices = [{ id: localDevice.id, name: localDevice.name, kind: "local",
-        lastSync: lastCollected, status: localStatus }];
+      const devices = localDevice ? [{ id: localDevice.id, name: localDevice.name, kind: "local",
+        lastSync: lastCollected, status: localStatus }] : [];
       for (const remote of remoteDevices) {
         if (!remote.supported.has(id)) continue;
         devices.push({ id: remote.id, name: remote.name, kind: remote.kind, lastSync: remote.lastSync,
           status: remote.stale ? "stale" : "ready" });
       }
       const status = disabled ? "disabled" : ["ready", "partial", "failed", "stale", "missing", "waiting"]
-        .find((value) => devices.some((device) => device.status === value));
+        .find((value) => devices.some((device) => device.status === value)) ?? "waiting";
       const details = external ? { paths: getProvider(id)?.paths ?? [] }
         : { format, paths, custom, overridden, disabled, singleDatabase: typeof defaultDb === "function",
           check: lookup?.(provider) ?? null };

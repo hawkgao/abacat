@@ -2,6 +2,10 @@
 
 [简体中文](docs/CHANGELOG.zh.md)
 
+## 1.3.3 - 2026-12-29
+
+- Omit dashboard-only hosts from device lists after the first remote report. Waiting for the first collection no longer exposes the host name.
+
 ## 1.3.2 - 2026-12-28
 
 - Open the 2026 recap in a new tab and download its five portrait PNG cards in a single ZIP. The spending image reflects the selected month and breakdown.

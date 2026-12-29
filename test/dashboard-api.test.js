@@ -79,8 +79,40 @@ async function sandbox(t, config = {}) {
   return { dir, dataDir, ledger, logs, login, request, restart };
 }
 
+test("a receiver without a ledger never lists its host alongside uploaded devices", async (t) => {
+  const { dataDir, ledger, login, request } = await sandbox(t);
+  t.mock.method(os, "hostname", () => "private-dashboard-host");
+  const password = randomBytes(24).toString("base64url");
+  await setPassword(dataDir, password);
+  const headers = await login(password);
+  const get = async path => {
+    const response = await request(api + path, { headers });
+    assert.equal(response.status, 200, path);
+    assert.doesNotMatch(response.text, /private-dashboard-host/);
+    return response.body;
+  };
+  const { date } = await get("/usage");
+  const id = randomUUID();
+  fs.mkdirSync(path.join(dataDir, "snapshots"));
+  fs.writeFileSync(path.join(dataDir, "snapshots", id + ".json"), JSON.stringify({
+    ledger_id: id, name: "Laptop", lastSync: new Date().toISOString(),
+    rows: [{ date, source: "codex", totalTokens: 10 }],
+  }));
+  assert.deepEqual((await get("/usage?format=mobile")).sources.map(d => d.id), [id]);
+  fs.writeFileSync(path.join(dataDir, "devices.json"), JSON.stringify({ local: { hidden: true } }));
+  const panel = await get("/usage?format=panel&preset=today");
+  assert.deepEqual(panel.devices.map(d => d.id), [id]);
+  assert.match(panel.markup, /id="hidden-devices"[^>]* hidden/);
+  assert.deepEqual((await get("/device-sync")).devices.map(d => d.id), [id]);
+  const { sources } = await get("/sources");
+  assert.deepEqual(sources.find(s => s.id === "codex").devices.map(d => d.id), [id]);
+  assert.ok(sources.every(s => s.status && s.devices.every(d => d.kind === "https")));
+  assert.equal(fs.existsSync(ledger), false);
+});
+
 test("only the administrator dashboard uses reported hostnames for device labels", async (t) => {
   const { dataDir, login, request } = await sandbox(t, { enableExternalApi: true });
+  require("../lib/ledger-store.js").openLedger(true).close();
   t.mock.method(os, "hostname", () => "private-local-host");
   const password = randomBytes(24).toString("base64url");
   await setPassword(dataDir, password);
