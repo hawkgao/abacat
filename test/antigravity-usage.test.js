@@ -237,3 +237,85 @@ test("tracks WAL-only commits and reads each conversation in a consistent snapsh
     db.close();
   }
 });
+
+test("Orca isolated databases backfill once across copies, repeated sync and new WAL events",
+  { skip: process.platform !== "darwin" }, async t => {
+    const setupApp = setup(t);
+    const { configuredProviders } = require("../lib/source-config.js");
+    const { probe } = require("../lib/source-registry.js");
+    const { openLedger, sync } = require("../lib/ledger-store.js");
+    const { querySessions } = require("../lib/session-report.js");
+    const home = os.homedir();
+    const env = { HOME: home, USERPROFILE: home, AIUSAGE_LEDGER_DB: path.join(home, "ledger.sqlite3"),
+      AIUSAGE_PRICING_CACHE: path.join(home, "prices.json") };
+    const previous = { ...process.env };
+    for (const key of Object.keys(process.env)) {
+      if (/^(AIUSAGE_|CODEX_HOME|CLAUDE_CONFIG_DIR|KIMI_|XDG_)/.test(key)) delete process.env[key];
+    }
+    Object.assign(process.env, env);
+    t.after(() => {
+      for (const key of Object.keys(env)) delete process.env[key];
+      Object.assign(process.env, previous);
+    });
+    fs.writeFileSync(env.AIUSAGE_PRICING_CACHE, JSON.stringify({
+      "gemini-fixture": { input_cost_per_token: 1e-6, output_cost_per_token: 2e-6 },
+    }));
+    const ledger = openLedger(true);
+    t.after(() => ledger.close());
+    const id = "aaaaaaaa-1234-4567-8123-bbbbbbbbbbbb";
+    const orca = path.join(home, "Library", "Application Support", "orca");
+    const root = path.join(orca, "agy-sessions");
+    const client = path.join(root, "a".repeat(32));
+    const dir = path.join(client, "conversations");
+    fs.mkdirSync(dir, { recursive: true });
+    const index = new DatabaseSync(path.join(orca, "agent-session-domain.db"));
+    index.exec("CREATE TABLE agent_session_records(session_id TEXT, record_json TEXT)");
+    index.prepare("INSERT INTO agent_session_records VALUES('fixture',?)").run(JSON.stringify({
+      provider: "antigravity", location: { executionHostId: "local" },
+      providerHandleChain: [{ origin: "created", handle: { agent: "antigravity", transport: "acp", nativeId: id } }],
+    }));
+    index.close();
+    const source = path.join(dir, id + ".db");
+    const db = database(source);
+    db.prepare("UPDATE trajectory_meta SET cascade_id=?").run(id);
+    db.prepare("INSERT INTO gen_metadata VALUES (1, ?, 0)").run(
+      generation(1, { altTime: true, model: "gemini-fixture" }));
+    db.close();
+    const agent = () => configuredProviders().find(p => p.id === "antigravity");
+    const totals = () => {
+      const row = querySessions(ledger).report.rows.find(row => row.source === "antigravity");
+      assert.equal(row.sessionUsage.length, 1);
+      assert.equal(row.sessionUsage[0].entryPoint, "orca");
+      return [row.requests, row.totalTokens, row.sessionUsage[0].totalTokens, row.costUSD];
+    };
+    const cli = setupApp("antigravity-cli");
+    process.env.AIUSAGE_ANTIGRAVITY_DIR = cli;
+    assert.equal((await probe(agent())).ok, false);
+    assert.equal([...readAntigravity()].length, 0);
+    await sync(ledger);
+    delete process.env.AIUSAGE_ANTIGRAVITY_DIR;
+    assert.equal((await probe(agent())).ok, true);
+    assert.equal((await sync(ledger)).rulesPending, false);
+    const baseline = totals();
+    assert.deepEqual(baseline.slice(0, 3), [1, 182, 182]);
+    assert.ok(baseline[3] > 0);
+    fs.copyFileSync(source, path.join(cli, id + ".db"));
+    fs.copyFileSync(source, path.join(dir, "unrelated.db"));
+    fs.copyFileSync(source, path.join(client, "conversation_summaries.db"));
+    fs.symlinkSync(client, path.join(root, "b".repeat(32)));
+    fs.symlinkSync(source, path.join(dir, id.replace("aaaa", "cccc") + ".db"));
+    assert.equal([...readAntigravity()].length, 2);
+    const files = [];
+    for await (const input of agent().discover({ discoveryError: assert.fail })) files.push(input.file);
+    assert.deepEqual(files.sort(), [source, path.join(cli, id + ".db")].sort());
+    await sync(ledger);
+    assert.deepEqual(totals(), baseline);
+    const live = new DatabaseSync(source);
+    t.after(() => live.close());
+    live.exec("PRAGMA journal_mode=WAL");
+    live.prepare("INSERT INTO gen_metadata VALUES (2, ?, 0)").run(
+      generation(2, { altTime: true, model: "gemini-fixture" }));
+    await sync(ledger);
+    await sync(ledger);
+    assert.deepEqual(totals(), [2, 364, 364, 2 * baseline[3]]);
+  });

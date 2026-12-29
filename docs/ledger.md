@@ -26,6 +26,9 @@ After the first sync, check source coverage, observation and entry counts,
 and token totals in `status`. Check requests, credits, known USD and unpriced
 requests in the report. Retry partial collection with `abacat ledger sync`.
 Logs deleted before the first sync leave gaps if no readable copy remains.
+On macOS the default Antigravity source includes [Orca session databases](sources.md#orca-session-matching-on-macos).
+The session ID and first step number identify a generation across all copies.
+Set `AIUSAGE_ANTIGRAVITY_DIR` to use a specific database directory instead.
 
 If an upgrade reports `rulesPending: true`, [preview and apply a full rebuild](#inspect-and-recalculate)
 and run `abacat ledger sync` again. Pending rules leave `lastSync` at the

@@ -186,8 +186,9 @@ JSON 日报按日期和来源分组。每个模型在 `modelTokens` 中的计数
 
 采集器只读打开每个会话的 SQLite 数据库，包含已提交到 WAL 的记录。默认目录为
 `~/.gemini/antigravity/conversations/` 和 `~/.gemini/antigravity-cli/conversations/`，
-也可用 `AIUSAGE_ANTIGRAVITY_DIR` 指定一个包含 `*.db` 的目录。
-桌面端与 CLI 共用相同格式时可合并去重。每次模型生成保留实际响应模型、时间和用量。
+macOS 还会读取 [Orca 独立会话库](sources.zh.md#orca-会话识别macos)。
+设置 `AIUSAGE_ANTIGRAVITY_DIR` 可改用指定的 `*.db` 目录。
+桌面端、CLI 和 Orca 的记录按会话 ID 和生成的首个步骤编号去重。每次模型生成保留实际响应模型、时间和用量。
 普通输入、缓存读、缓存写和输出相加得到 Tokens；思考 token 已含在输出中。
 定价使用实际响应模型的匹配费率，美元估算以 `~` 标记，缺价显示 `unknown USD`。
 有些响应 ID 带有思考等级，或标识 Orchestrator 的规划和执行调用。明确标识底层模型的

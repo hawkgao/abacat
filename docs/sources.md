@@ -33,6 +33,11 @@ recorded and estimated amounts are reported.
 
 ## Orca session matching on macOS
 
+By default, Abacat also reads Antigravity usage from
+`~/Library/Application Support/orca/agy-sessions/<runtime>/conversations/<session-id>.db`.
+The first sync after an upgrade backfills available history. Each model generation in a
+session counts once across desktop, CLI and Orca copies. Custom Antigravity paths replace the defaults.
+
 Collection opens `~/Library/Application Support/orca/agent-session-domain.db` read-only to
 identify local Claude Code, Codex, Antigravity and Kimi sessions created by Orca.
 After an upgrade, the next sync matches existing usage against the creation records still

@@ -2,6 +2,10 @@
 
 [简体中文](docs/CHANGELOG.zh.md)
 
+## 1.5.2 - 2026-12-29
+
+- Backfill Antigravity usage from Orca on macOS. Copies of the same generation count once.
+
 ## 1.5.1 - 2026-12-29
 
 - Select Last 24 hours across Usage, Compare, Sessions, Tools & skills and Tasks on desktop.
