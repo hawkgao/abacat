@@ -1,4 +1,4 @@
-import { compactNumber, exactNumber, taskText } from "./tasks-public.mjs";
+import { compactNumber, compactTokens, exactNumber, taskText } from "./tasks-public.mjs";
 import { createReportDates, reportHeading } from "./desktop-dates.mjs";
 
 const markup = (guest) => `
@@ -403,7 +403,7 @@ export function createDesktopTools(deps) {
                   <td class="num">${sk.explicitCalls}</td>
                   <td class="num">${sk.inferredCalls}</td>
                   <td class="num">${sk.assocRequests ?? "—"}</td>
-                  <td class="num">${sk.assocRequests > 0 ? compactNumber(sk.assocTokens, locale()) : "—"}</td>
+                  <td class="num">${sk.assocRequests > 0 ? compactTokens(sk.assocTokens) : "—"}</td>
                   <td class="num">${sk.sessions}</td>
                 </tr>
               `).join("")}
@@ -469,6 +469,7 @@ export function createDesktopTools(deps) {
     const fmt = (v) => {
       if (v == null) return "—";
       switch (mechanism.key) {
+        case "medianInputTokens": return compactTokens(v);
         case "p90Bytes": return formatBytes(v);
         case "medianCostUSD": return formatUsd(v);
         case "dupReadRate":
@@ -514,7 +515,7 @@ export function createDesktopTools(deps) {
                 <tbody>
                   <tr><td>${escapeHtml(pick(imp.mechanism?.label))}</td><td class="num">${mBefore}</td><td class="num">${mAfter}</td></tr>
                   ${key === "medianRequests" ? "" : `<tr><td>${tx("中位请求数", "Median reqs")}</td><td class="num">${imp.before.medianRequests ?? "—"}</td><td class="num">${imp.after.medianRequests ?? "—"}</td></tr>`}
-                  <tr><td>${tx("中位输入", "Median input")}</td><td class="num">${compactNumber(imp.before.medianInputTokens, locale())}</td><td class="num">${compactNumber(imp.after.medianInputTokens, locale())}</td></tr>
+                  <tr><td>${tx("中位输入", "Median input")}</td><td class="num">${compactTokens(imp.before.medianInputTokens)}</td><td class="num">${compactTokens(imp.after.medianInputTokens)}</td></tr>
                   ${key === "medianCostUSD" ? "" : `<tr><td>${tx("中位费用", "Median cost")}</td><td class="num">${formatUsd(imp.before.medianCostUSD)}</td><td class="num">${formatUsd(imp.after.medianCostUSD)}</td></tr>`}
                   ${key === "retryRate" ? "" : `<tr><td>${tx("重试率", "Retry rate")}</td><td class="num">${formatPct(imp.before.retryRate)}</td><td class="num">${formatPct(imp.after.retryRate)}</td></tr>`}
                 </tbody>

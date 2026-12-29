@@ -4,7 +4,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const {
   dailyUsage, deviceChoices, hourLabels, hourlyUsage, rangeDays, splitUsageRanks, sumUsage,
-  trendTickIndices, usageFormatters,
+  tokenMillions, trendTickIndices, usageFormatters,
 } = require("./public/usage-math.mjs");
 const { platformNames, renderCacheSummary } = require("./public/session-format.mjs");
 
@@ -55,8 +55,7 @@ function renderTemplate(markup, changes) {
 function formatting(language, timezone) {
   const t = (zh, en) => language === "zh-CN" ? zh : en;
   const exact = new Intl.NumberFormat(language, { maximumFractionDigits: 6 });
-  const { compact, cost } = usageFormatters(language);
-  const million = new Intl.NumberFormat(language, { maximumFractionDigits: 1 });
+  const { compactTokens: compact, cost } = usageFormatters(language);
   const dates = new Intl.DateTimeFormat(language, { dateStyle: "medium", timeStyle: "short", timeZone: timezone });
   function time(value) {
     const date = new Date(value);
@@ -70,7 +69,7 @@ function formatting(language, timezone) {
   return {
     t, cost, compact, time, withCost, partialHint,
     exact: (value) => value == null ? dash : exact.format(value),
-    millions: (value) => `${million.format(value / 1_000_000)} M`,
+    tokens: (value) => tokenMillions(value) ?? (value == null ? dash : exact.format(value)),
     costLabel: (value) => value == null ? t("费用未知", "Unknown cost") : null,
   };
 }
@@ -129,7 +128,7 @@ function usageGraph(rows, field, format, selected) {
     }
     const hour = row.hour ? ` data-hour="${escapeHTML(row.hour)}"` : "";
     const tokenValue = field === "cumulativeTokens" ? row.cumulativeTokens : row.totalTokens;
-    markers.push(`<g data-chart-index="${i}"${hour} data-date="${escapeHTML(row.date)}" data-cost="${escapeHTML(format.cost(row.cumulativeCost))}" data-tokens="${escapeHTML(format.exact(tokenValue))}"${row.cumulativeCost != null && row.cumulativePartial ? ' data-partial="true"' : ""}${i === selected ? ' class="selected-point"' : ""}>${mark}</g>`);
+    markers.push(`<g data-chart-index="${i}"${hour} data-date="${escapeHTML(row.date)}" data-cost="${escapeHTML(format.cost(row.cumulativeCost))}" data-tokens="${escapeHTML(format.tokens(tokenValue))}"${row.cumulativeCost != null && row.cumulativePartial ? ' data-partial="true"' : ""}${i === selected ? ' class="selected-point"' : ""}>${mark}</g>`);
   }
   if (segment.length) lineSegments.push(segment);
   const linePaths = lineSegments.map((points) => {
@@ -181,13 +180,13 @@ function toolTable(source, format) {
   function toolRow(label, tool, modelKey) {
     const models = modelKey ? Object.entries(tool.modelTokens ?? {}).sort((a, b) => b[1] - a[1]) : [];
     const listing = models.length ? `<details class="tool-models" data-model-key="${escapeHTML(modelKey)}"><summary>${escapeHTML(label)}</summary><dl>${models.map(([model, count]) =>
-      `<div><dt>${escapeHTML(model)}</dt><dd>${escapeHTML(exact(count))} Token</dd></div>`).join("")}</dl></details>` : escapeHTML(label);
+      `<div><dt>${escapeHTML(model)}</dt><dd>${escapeHTML(format.tokens(count))} Token</dd></div>`).join("")}</dl></details>` : escapeHTML(label);
     const requests = showRequests ? `<td class="numeric">${escapeHTML(exact(tool.requests ?? tool.tokenPlanRequests))}${tool.tokenPlanRequests != null
       ? `<div class="plan-requests">${tool.requests == null ? "" : escapeHTML(exact(tool.tokenPlanRequests)) + " "}Token Plan</div>` : ""}</td>` : "";
     const usdLabel = costLabel(tool.costUSD);
     const usdAttrs = usdLabel ? ` aria-label="${usdLabel}"` :
       tool.costPartial ? ` aria-description="${partialHint}"` : "";
-    return `<tr><th scope="row">${listing}</th><td class="numeric">${escapeHTML(exact(tool.totalTokens))}</td>${showCredits ? `<td class="numeric">${escapeHTML(exact(tool.credits))}</td>` : ""}${requests}<td class="numeric"${usdAttrs}>${escapeHTML(cost(tool.costUSD))}</td></tr>`;
+    return `<tr><th scope="row">${listing}</th><td class="numeric">${escapeHTML(format.tokens(tool.totalTokens))}</td>${showCredits ? `<td class="numeric">${escapeHTML(exact(tool.credits))}</td>` : ""}${requests}<td class="numeric"${usdAttrs}>${escapeHTML(cost(tool.costUSD))}</td></tr>`;
   }
   let footer = "";
   if (source.tools.length > 1) {
@@ -230,8 +229,7 @@ function deviceCard(source, from, to, format, readonly = false) {
 function tokenRank(items, format, kind, maximum) {
   return items.map(({ id, name: label, totalTokens }) => {
     const count = escapeHTML(format.exact(totalTokens));
-    const short = escapeHTML(kind === "device" && Math.abs(totalTokens) > 1_000_000_000
-      ? format.millions(totalTokens) : format.compact(totalTokens));
+    const short = escapeHTML(format.compact(totalTokens));
     return `<li><button class="rank-item" type="button" ${sessionAttributes(kind, id, label, format.t,
       totalTokens == null ? format.t("Token 用量未知", "Token count unknown") : `${format.exact(totalTokens)} Token`)}>` +
       `<span>${escapeHTML(label)}</span><span class="rank-value" title="${count}" aria-label="${count}">${short}</span>` +
@@ -240,7 +238,7 @@ function tokenRank(items, format, kind, maximum) {
   }).join("");
 }
 
-function platformModels(platform, { t, exact, withCost, costLabel }, language) {
+function platformModels(platform, { t, exact, tokens, withCost, costLabel }, language) {
   const rows = [...platform.models].map(([model, parts]) => ({
     name: model ?? t("未知模型", "Unknown model"), ...sumUsage(parts),
   })).sort((a, b) => b.totalTokens - a.totalTokens || a.name.localeCompare(b.name, language));
@@ -252,7 +250,7 @@ function platformModels(platform, { t, exact, withCost, costLabel }, language) {
     const ratio = row.totalTokens / total.totalTokens;
     const share = total.totalTokens <= 0 ? dash : ratio > 0 && ratio < 0.001 ? "&lt;0.1%" : percent.format(ratio);
     return `<div><dt>${escapeHTML(row.name)}</dt><dd>${share}</dd>` +
-      `<dd>${exact(row.totalTokens)} Token</dd><dd>${amount(row)}</dd></div>`;
+      `<dd>${tokens(row.totalTokens)} Token</dd><dd>${amount(row)}</dd></div>`;
   }).join("");
   return `<details class="rank-more platform-models" id="platform-models-${escapeHTML(platform.id)}">` +
     `<summary><span>${t("模型明细", "Model breakdown")} (${exact(rows.length)})</span>` +
@@ -261,7 +259,7 @@ function platformModels(platform, { t, exact, withCost, costLabel }, language) {
 }
 
 function platformGroups(platforms, format, language) {
-  const { t, exact } = format;
+  const { t } = format;
   const byName = (a, b) => a.name.localeCompare(b.name, language, { numeric: true, sensitivity: "base" });
   return [...platforms.values()].sort(byName).map(platform => {
     const agents = [...platform.agents.values()].filter(agent => agent.totalTokens !== 0)
@@ -269,7 +267,7 @@ function platformGroups(platforms, format, language) {
     if (!agents.length) return "";
     function button(id, name, count) {
       const label = id ? platform.name + " · " + name : platform.name;
-      const tokens = exact(count) + " Token";
+      const tokens = format.tokens(count) + " Token";
       return `<button class="rank-item" type="button" data-session-platform="${escapeHTML(platform.id)}" ` +
         `${sessionAttributes("platform", id, label, t, tokens)}>` +
         `<span>${escapeHTML(name)}</span><span class="rank-value">${escapeHTML(tokens)}</span>` +
@@ -320,11 +318,9 @@ function renderUsagePanel(result, { language = "en", device = "", preset = "", r
   const latest = rows.findLastIndex(row => row.totalTokens != null);
   const selected = hourStarts ? latest : rows.length - 1;
   const totals = escapeHTML(exact(totalTokens));
-  const big = totals.length > 10;
-  const abbreviated = big ? escapeHTML(format.millions(totalTokens)) : "";
-  const huge = Math.abs(totalTokens) > 1_000_000_000;
-  const tokenTotal = !big ? totals
-    : `<span class="${huge ? "visually-hidden" : "exact-token-total"}">${totals}</span><span${huge ? "" : ' class="compact-token-total"'}${abbreviated.length > 9 ? " data-wide" : ""} aria-hidden="true" title="${totals}">${abbreviated}</span>`;
+  const abbreviated = tokenMillions(totalTokens);
+  const tokenTotal = !abbreviated ? totals
+    : `<span class="visually-hidden">${totals}</span><span${abbreviated.length > 9 ? " data-wide" : ""} aria-hidden="true" title="${totals}">${abbreviated}</span>`;
   const devicesByTokens = scope.length < 3 || measured.every(({ state }) => state === "waiting") ? []
     : measured.map((source) => ({ ...source, totalTokens: source.state === "waiting" ? null : source.totalTokens }))
       .sort((a, b) => (b.totalTokens ?? -Infinity) - (a.totalTokens ?? -Infinity));
@@ -421,10 +417,10 @@ function renderUsagePanel(result, { language = "en", device = "", preset = "", r
     "token-chart-empty": { attrs: { hidden: !tokenGraph.empty },
       content: hourStarts ? t("暂无小时数据", "Hourly data unavailable") : undefined },
     "cost-chart-value": { attrs: { hidden: costGraph.empty }, content: costGraph.empty ? "" : `${periodLabel(recent)} · ${withCost(recent.cumulativeCost, recent.cumulativePartial)}` },
-    "token-chart-value": { attrs: { hidden: tokenGraph.empty }, content: tokenGraph.empty ? "" : `${periodLabel(recent)} · ${escapeHTML(exact(cumulativeTokens ? recent.cumulativeTokens : recent.totalTokens))}` },
+    "token-chart-value": { attrs: { hidden: tokenGraph.empty }, content: tokenGraph.empty ? "" : `${periodLabel(recent)} · ${escapeHTML(format.tokens(cumulativeTokens ? recent.cumulativeTokens : recent.totalTokens))}` },
     "daily-details": { attrs: { hidden: latest < 0 } },
     "daily-rows": { content: latest < 0 ? "" : rows.map((row) =>
-      `<tr><th scope="row">${periodLabel(row, true)}</th><td>${escapeHTML(exact(row.totalTokens))}</td>` +
+      `<tr><th scope="row">${periodLabel(row, true)}</th><td${tokenMillions(row.totalTokens) ? ` title="${exact(row.totalTokens)}"` : ""}>${escapeHTML(format.tokens(row.totalTokens))}</td>` +
       `${dailyCost(row.costUSD, row.costPartial)}${dailyCost(row.cumulativeCost, row.cumulativePartial)}</tr>`).join("") },
     "usage-breakdown": { attrs: { hidden: !devicesByTokens.length && !toolsByTokens.length && !modelsByTokens.length && !modelNotice && !groups } },
     "device-comparison": { attrs: { hidden: !devicesByTokens.length } },

@@ -56,7 +56,7 @@ export function createMobileTools(root, { api, language, t, el, icon, state }) {
       [t("明确调用", "Explicit calls"), f.whole(row.explicitCalls)],
       [t("推断调用", "Inferred calls"), f.whole(row.inferredCalls)],
       [t("关联请求", "Linked requests"), f.whole(row.assocRequests)],
-      [t("关联 Token", "Linked tokens"), row.assocRequests > 0 ? f.whole(row.assocTokens) : "—"],
+      [t("关联 Token", "Linked tokens"), row.assocRequests > 0 ? f.tokens(row.assocTokens) : "—"],
     ] : [
       [t("失败", "Errors"), f.whole(row.errors)],
       [t("重试", "Retries"), f.whole(row.retryCalls)],

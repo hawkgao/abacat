@@ -122,9 +122,9 @@ async function main() {
       }
       for (const asset of [
         "app.js", "prices-entry.js", "price-dialogs.mjs", "management.js", "api-guide.js", "usage.css", "prices.css",
-        "mobile.js", "mobile.css", "mobile-chart.mjs", "mobile-view.mjs", "mobile-usage.mjs",
+        "mobile.js", "mobile.css", "mobile-chart.mjs", "mobile-share.mjs", "mobile-view.mjs", "mobile-usage.mjs",
         "mobile-link.mjs", "mobile-link.css", "widget-setup.mjs",
-        "usage-days.mjs", "usage-math.mjs", "offline.js", "offline.css",
+        "token-format.mjs", "usage-days.mjs", "usage-math.mjs", "offline.js", "offline.css",
       ]) {
         const resource = await fetch(new URL(prefix + "/" + asset, base));
         assert.equal(resource.status, 200, asset);

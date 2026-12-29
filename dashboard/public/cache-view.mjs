@@ -1,4 +1,4 @@
-import { RANK_ROWS, splitRankRows } from "./usage-math.mjs";
+import { RANK_ROWS, splitRankRows, tokenMillions } from "./usage-math.mjs";
 
 const OTHER_COLOR = RANK_ROWS + 1;
 const METRICS = ["read", "hit"];
@@ -13,7 +13,7 @@ function formatters(language) {
   const percent = new Intl.NumberFormat(language, { style: "percent", maximumFractionDigits: 1 });
   return {
     integer: value => value == null ? "—" : integer.format(value),
-    compact: value => value == null ? "—" : compact.format(value),
+    compact: value => value == null ? "—" : tokenMillions(value) ?? compact.format(value),
     percent: value => value == null ? "—" : percent.format(value),
   };
 }
@@ -339,7 +339,7 @@ export function createCacheView(root, { locale, mode = "desktop", fetcher, onSes
         const share = f.percent(group.cache.read / total.read);
         parts.set(partKey(group), {
           name: groupName(group, t, f),
-          values: `${f.integer(group.cache.read)} Token · ${share}`,
+          values: `${tokenMillions(group.cache.read) ?? f.integer(group.cache.read)} Token · ${share}`,
           inOther: group.color === OTHER_COLOR && !group.count,
         });
       }

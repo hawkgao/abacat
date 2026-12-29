@@ -81,7 +81,6 @@
   margin: .38rem 0 0;
   line-height: 1.35;
 }
-.compact-token-total { display: none; }
 
 .usage-averages {
   display: grid;
@@ -472,15 +471,6 @@ circle.chart-token-line, .chart-token-point { fill: var(--metric-token); }
 
 @media (max-width: 34rem) {
   .totals dd { font-size: clamp(1rem, 15cqi, 1.35rem); }
-  .exact-token-total {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    overflow: hidden;
-    clip-path: inset(50%);
-    white-space: nowrap;
-  }
-  .compact-token-total { display: inline; }
   #total-tokens [data-wide] { font-size: clamp(1rem, 5vw, 1.28rem); }
   .plot-body { height: 9.3rem; }
   .token-plot .plot-body { height: 7.5rem; }

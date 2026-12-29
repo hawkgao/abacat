@@ -1,6 +1,7 @@
+import { tokenMillions } from "./token-format.mjs";
 import { rangeDays, shiftDate } from "./usage-days.mjs";
 
-export { rangeDays, shiftDate };
+export { rangeDays, shiftDate, tokenMillions };
 
 export function hourLabels(starts, timeZone, { distinguishRepeated = false } = {}) {
   const clock = { timeZone, hour: "2-digit", minute: "2-digit", hourCycle: "h23" };
@@ -39,7 +40,7 @@ export function usageFormatters(language) {
     if (magnitude > 0 && magnitude < 0.000001) return value > 0 ? "<$0.000001" : ">−$0.000001";
     return currency[magnitude >= 0.01 || value === 0 ? 0 : magnitude >= 0.0001 ? 1 : 2].format(value);
   }
-  return { compact, cost };
+  return { compact, cost, compactTokens: value => tokenMillions(value) ?? compact(value) };
 }
 
 export function deviceChoices(devices, language) {

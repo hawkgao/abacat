@@ -321,10 +321,15 @@ function rowCache(row) {
   if ([input, read, write].every(Number.isSafeInteger)) return { input, read, write, savedUSD: null, partial: true };
 }
 
-function addPlatformUsage(tool, row) {
+function* platformEntries(row) {
   if (!Array.isArray(row.sessionUsage)) return;
-  for (const { entryPoint, totalTokens, model, costUSD, costPartial } of row.sessionUsage) {
-    if (!platformCollectors.has(entryPoint) || !Number.isSafeInteger(totalTokens)) continue;
+  for (const part of row.sessionUsage) {
+    if (platformCollectors.has(part.entryPoint) && Number.isSafeInteger(part.totalTokens)) yield part;
+  }
+}
+
+function addPlatformUsage(tool, row) {
+  for (const { entryPoint, totalTokens, model, costUSD, costPartial } of platformEntries(row)) {
     const tokens = tool.platformTokens ??= Object.create(null);
     tokens[entryPoint] = (tokens[entryPoint] ?? 0) + totalTokens;
     // A daily model total also includes sessions launched outside this platform.
@@ -335,6 +340,35 @@ function addPlatformUsage(tool, row) {
     if (!models.has(name)) models.set(name, { ...emptyUsage });
     addUsage(models.get(name), { totalTokens, costUSD, costPartial });
   }
+}
+
+// The phone changes periods locally. Never serialize session keys or count the
+// platform again in agent totals. Hourly snapshots may be shared across reads.
+function addMobilePlatforms(source, rows) {
+  if (source.hidden || !rows?.length) return;
+  const days = new Map(source.daily.map(day => [day.date, day]));
+  if (source.hourly) source.hourly = source.hourly.map(hour => ({ ...hour }));
+  const hours = new Map(source.hourly?.filter(hour => hour.totalTokens != null)
+    .map(hour => [Date.parse(hour.start), hour]));
+  const groups = new Map();
+  function add(period, { entryPoint, model, totalTokens, costUSD, costPartial }) {
+    if (!period) return;
+    if (!groups.has(period)) groups.set(period, new Map());
+    const models = groups.get(period);
+    const name = validReportModel(model) ? model : null;
+    const key = JSON.stringify([entryPoint, name]);
+    if (!models.has(key)) models.set(key, { id: entryPoint, model: name, ...emptyUsage });
+    addUsage(models.get(key), { totalTokens, costUSD, costPartial });
+  }
+  for (const row of rows) {
+    const day = days.get(row.date);
+    if (!day) continue;
+    for (const part of platformEntries(row)) {
+      add(day, part);
+      if (hours.size) add(hours.get(hourStart(part.lastActive)), part);
+    }
+  }
+  for (const [period, models] of groups) period.platforms = [...models.values()];
 }
 
 function toolUsage(row, options) {
@@ -532,6 +566,7 @@ function readUsage(options = {}) {
     if (widgetTrends) source.daily = widgetDaily(device, from, to);
     if (hourStarts) source.hourly = alignDayHours(device, hourStarts, now);
     else if (hourly) source.hourly = alignHours(device, now, mobile);
+    if (mobile) addMobilePlatforms(source, device.rows);
     return device.kind === "local" && cache ? structuredClone(source) : source;
   });
   const labelTools = usageToolLabeler();

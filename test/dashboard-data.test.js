@@ -11,7 +11,7 @@ const { createCollection } = require("../dashboard/collection.js");
 const { readSourceDirectory, readUsage } = require("../dashboard/data.js");
 const { openLedger, put, revision } = require("../lib/ledger-store.js");
 const { writePeerConfig } = require("../lib/ledger-peer.js");
-const { widgetLeaders } = require("../dashboard/public/mobile-usage.mjs");
+const { mobileUsage, widgetLeaders } = require("../dashboard/public/mobile-usage.mjs");
 const { readSessions, readCache } = require("../dashboard/sessions.js");
 const { querySessions, sessionId } = require("../lib/session-report.js");
 
@@ -117,6 +117,7 @@ test("cross-platform agents only show matched tokens in the selected device and 
   fixture(t);
   const { renderUsagePanel } = require("../dashboard/usage-panel.js");
   const { desktopSessionFilters } = require("../dashboard/public/usage-view.mjs");
+  t.mock.timers.enable({ apis: ["Date"], now: Date.parse(lastSync) });
   const native = "11111111-2222-7333-8444-555555555555";
   const range = { from: "2026-12-09", to: date };
   const local = createLedger((db, device) => {
@@ -173,6 +174,19 @@ test("cross-platform agents only show matched tokens in the selected device and 
   for (const flags of [{ panel: false }, { external: true }]) {
     assert.doesNotMatch(JSON.stringify(readUsage({ ...options, ...flags })), /platformTokens|platformModels|entryPoint/);
   }
+  const phone = readUsage({ mobile: true, hourly: true, incoming, cacheCountsOnly: true });
+  assert.doesNotMatch(JSON.stringify(phone), /sessionUsage|entryPoint|platformTokens|platformModels|11111111-2222/);
+  const both = mobileUsage(phone, 7);
+  assert.equal(both.total.totalTokens, 60);
+  assert.deepEqual(both.platforms, [{ id: "orca", totalTokens: 40, costUSD: .5, costPartial: true, models: [
+    { name: "fixture", totalTokens: 30, costUSD: .5, costPartial: false },
+    { name: "beta", totalTokens: 10, costUSD: null, costPartial: true },
+  ] }]);
+  assert.equal(mobileUsage(phone, 1, remote).platforms[0].totalTokens, 5);
+  assert.equal(mobileUsage(phone, "24h", local).platforms[0].totalTokens, 5);
+  const hidden = readUsage({ mobile: true, incoming, prefs: { [remote]: { hidden: true } } });
+  assert.equal(mobileUsage(hidden, 30).platforms[0].totalTokens, 20);
+  assert.ok(hidden.sources.find(item => item.id === remote).daily.every(day => !day.platforms));
   const platform = { sessionEntry: "platform", sessionPlatform: "orca" };
   const filters = desktopSessionFilters({ ...range, activeDevice: remote }, { ...platform, sessionId: "codex" });
   assert.deepEqual(filters, { ...range, device: remote, agent: "codex", entryPoint: "orca" });

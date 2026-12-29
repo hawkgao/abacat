@@ -325,7 +325,25 @@ button.detail-row { padding-block: .8rem; min-height: 3.95rem; font-size: .9rem;
 .model-estimate { display: block; color: var(--metric-cost); font-weight: 480; }
 .model-column + .model-column { border-top: 1px solid var(--subtle-line); }
 .model-column + .model-column .detail-head { display: none; }
-.agent-models { margin-top: 1.5rem; }
+.agent-models, .mobile-platforms { margin-top: 1.5rem; }
+.mobile-platforms { max-width: 46rem; margin-inline: auto; }
+.mobile-platforms summary {
+  display: flex;
+  align-items: center;
+  gap: .5rem;
+  min-height: 3rem;
+  cursor: pointer;
+  list-style: none;
+}
+.mobile-platforms summary::-webkit-details-marker { display: none; }
+.mobile-platforms summary strong { margin-inline-end: auto; }
+.mobile-platforms summary .glyph { color: var(--accent); }
+.mobile-platforms details[open] summary .glyph { transform: rotate(180deg); }
+.mobile-platforms th small { display: block; color: var(--muted); font-weight: 400; }
+.mobile-platforms .open-sessions { margin-inline-start: auto; }
+@container mobile (max-width: 23rem) {
+  .mobile-platforms .rank-amount small { display: block; text-align: end; }
+}
 .agent-models h2 { overflow-wrap: anywhere; }
 .agent-model-table { width: 100%; margin-top: .5rem; border-collapse: collapse; font-size: .9rem; }
 .agent-model-table th, .agent-model-table td { padding-block: .72rem; border-bottom: 1px solid var(--subtle-line); }
@@ -356,6 +374,10 @@ button.detail-row { padding-block: .8rem; min-height: 3.95rem; font-size: .9rem;
   .mobile-sheet h2[autofocus] { outline: none; }
 }
 .sheet-body { display: grid; gap: .4rem; margin-top: .75rem; }
+.share-card { display: block; width: min(100%, 24rem, max(10rem, 64dvh - 10rem)); height: auto; margin: 0 auto .5rem; border-radius: .75rem; }
+.share-actions { display: flex; gap: .6rem; }
+.share-actions .button { flex: 1; min-height: 2.75rem; }
+.share-note { margin: .32rem 0 0; color: var(--muted); font-size: .83rem; text-align: center; }
 .sheet-body > .segmented button { min-height: 2.75rem; white-space: nowrap; }
 button.device-option, .line-item, button.line-item {
   width: 100%;
@@ -506,7 +528,11 @@ button.device-option { padding-inline: .6rem; }
 @container mobile (max-width: 23rem) {
   .mobile-screen, .mobile-sheet { --gutter: .9rem; }
   .widget-overview { grid-template-columns: 1fr; gap: .55rem; }
-  .sheet-body > .segmented button { font-size: .78rem; }
+  .share-card { display: block; width: min(100%, 24rem, max(10rem, 64dvh - 10rem)); height: auto; margin: 0 auto .5rem; border-radius: .75rem; }
+.share-actions { display: flex; gap: .6rem; }
+.share-actions .button { flex: 1; min-height: 2.75rem; }
+.share-note { margin: .32rem 0 0; color: var(--muted); font-size: .83rem; text-align: center; }
+.sheet-body > .segmented button { font-size: .78rem; }
   .date-tabs { gap: .4rem; }
   .date-row { gap: .22rem; }
   .date-tabs button { font-size: .79rem; }
@@ -574,7 +600,7 @@ button.device-option { padding-inline: .6rem; }
   display: flex;
   flex-wrap: wrap;
   justify-content: space-between;
-  gap: 0 .75rem;
+  gap: 0 .45rem;
   margin-top: .45rem;
 }
 .agent-models > .split { flex-wrap: wrap; }

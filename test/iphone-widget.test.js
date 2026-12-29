@@ -222,6 +222,14 @@ test("cancelled, malformed and rejected codes never persist, failed replacements
   assert.notEqual(next.requests[0].headers.Authorization, first.requests[0].headers.Authorization);
 });
 
+test("the widget keeps billions of tokens in millions", async () => {
+  const { run, pair } = phone();
+  const usage = { ...ranked, totalTokens: 1_200_000_000 };
+  await pair(usage);
+  const result = await run({ replies: [today(usage)] });
+  assert.equal(result.rows[0][1], "1200.00M");
+});
+
 test("the Lock Screen shows exactly three ranked rows with a shared right-aligned detail column", async () => {
   const { run, pair } = phone();
   await pair(ranked);

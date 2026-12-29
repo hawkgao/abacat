@@ -184,6 +184,103 @@ async function checkOrcaSessions(browser, endpoint, output) {
   }
 }
 
+async function checkShareReport(page, endpoint, output) {
+  const share = page.locator('[data-action="share"]');
+  const sheet = page.locator(".mobile-sheet");
+  const canvas = sheet.locator(".share-card");
+  const outbound = [];
+  page.on("request", req => {
+    if (req.method() !== "GET" || new URL(req.url()).origin !== new URL(endpoint.base).origin) outbound.push(req.method());
+  });
+  await share.tap();
+  await canvas.waitFor();
+  assert.match(await canvas.getAttribute("aria-label"), /7 days.*65 M Token.*GPT-5.4.*github\.com\/koven2049\/abacat/);
+  assert.doesNotMatch(await canvas.getAttribute("aria-label"), /MacBook|Mac mini|Studio|https?:\/\/127|\$/);
+  const { encode } = require("../../dashboard/vendor/uqr.cjs");
+  const matrix = encode("https://github.com/koven2049/abacat", { ecc: "Q", border: 4 }).data;
+  const pixels = await canvas.evaluate((el, size) => {
+    const ctx = el.getContext("2d");
+    const cell = Math.floor(248 / size);
+    return Array.from({ length: size }, (_, row) => Array.from({ length: size }, (_, col) =>
+      ctx.getImageData(el.width - 70 - (size - col) * cell + 3, el.height - 275 + row * cell + 3, 1, 1).data[0] < 100));
+  }, matrix.length);
+  assert.deepEqual(pixels, matrix.map(row => row.map(Boolean)));
+  const [download] = await Promise.all([page.waitForEvent("download"), sheet.locator("a[download]").tap()]);
+  assert.match(download.suggestedFilename(), /^abacat-\d{4}-\d{2}-\d{2}\.png$/);
+  if (output) {
+    await download.saveAs(path.join(output, "report.png"));
+    await page.screenshot({ path: path.join(output, "mobile-share.png") });
+  }
+  await sheet.locator('[data-action="close-sheet"]').tap();
+  await page.evaluate(() => {
+    const supported = ({ files }) => files?.length === 1 && files[0].type === "image/png";
+    Object.defineProperties(navigator, {
+      canShare: { value: supported },
+      share: { value: async payload => {
+        window.sharedFileOnly = supported(payload) && Object.keys(payload).length === 1;
+        throw new DOMException("Cancelled", "AbortError");
+      } },
+    });
+  });
+  await page.locator('[data-action="menu"]').tap();
+  await page.locator("#language").selectOption("zh-CN");
+  await page.locator("html[lang=zh-CN] .mobile-nav").waitFor();
+  await share.tap();
+  await canvas.waitFor();
+  assert.match(await canvas.getAttribute("aria-label"), /近 7 天.*65 M Token/);
+  for (const width of [320, 390, 1280, 2560]) {
+    await page.setViewportSize({ width, height: width < 390 ? 568 : width < 1280 ? 844 : 1000 });
+    assert.ok(await sheet.evaluate(el => el.scrollWidth <= el.clientWidth && el.scrollHeight <= el.clientHeight));
+    if (output) await sheet.screenshot({ path: path.join(output, "mobile-share-zh-" + width + ".png") });
+  }
+  await page.setViewportSize({ width: 390, height: 844 });
+  if (output) {
+    const [zh] = await Promise.all([page.waitForEvent("download"), sheet.locator("a[download]").tap()]);
+    await zh.saveAs(path.join(output, "report-zh.png"));
+  }
+  await sheet.locator(".share-actions button").tap();
+  assert.equal(await page.evaluate(() => window.sharedFileOnly), true);
+  assert.equal(await sheet.locator("a[download]").isVisible(), true);
+  assert.deepEqual(outbound, []);
+  await page.keyboard.press("Escape");
+}
+
+async function checkMobileOrca(browser, endpoint, output) {
+  const context = await contextFor(browser, endpoint, { viewport: { width: 390, height: 844 },
+    isMobile: true, hasTouch: true, serviceWorkers: "block" });
+  try {
+    const page = await context.newPage();
+    page.setDefaultTimeout(8000);
+    await page.goto(endpoint.base);
+    await page.locator('[data-action="period"][data-value="7d"]').tap();
+    await checkShareReport(page, endpoint, output);
+    const panel = page.locator(".mobile-platforms");
+    const summary = panel.locator("summary");
+    assert.match(await summary.innerText(), /Orca.*Token.*\$/s);
+    await summary.tap();
+    assert.match(await panel.locator("tbody").innerText(), /GPT-5.4 mini.*100.*%.*\$/s);
+    for (const width of [390, 320]) {
+      await page.setViewportSize({ width, height: 844 });
+      await checkLayout(page, "Mobile Orca at " + width);
+      assert.ok(await panel.evaluate(el => el.scrollWidth <= el.clientWidth));
+      if (output) await panel.screenshot({ path: path.join(output, "mobile-orca-" + width + ".png") });
+    }
+    await page.locator('[data-action="details"]').tap();
+    await panel.locator("details[open]").waitFor();
+    await panel.locator('[data-action="platform-sessions"]').tap();
+    await page.locator(".session-row .session-entry-badge").first().waitFor();
+    const facet = page.locator('[data-session-control="entryPoint"]');
+    assert.equal(await facet.inputValue(), "orca");
+    assert.equal(await page.locator(".session-row:not(:has(.session-entry-badge))").count(), 0);
+    await checkLayout(page, "Mobile Orca sessions");
+    if (output) await page.screenshot({ path: path.join(output, "mobile-platform-filter.png") });
+    await facet.selectOption("");
+    await page.locator(".session-row:not(:has(.session-entry-badge))").first().waitFor();
+  } finally {
+    await context.close();
+  }
+}
+
 async function checkLinkedDesktopDates(browser, endpoint) {
   const context = await contextFor(browser, endpoint, { serviceWorkers: "block" });
   const endpoints = { usage: "usage", sessions: "usage/sessions", tools: "tools", tasks: "tasks" };
@@ -648,8 +745,11 @@ async function checkHourlyCharts(page, output) {
   assert.equal(await page.locator("#daily-rows tr").count(), 24);
   assert.equal(await page.locator("#daily-rows th").last().innerText(), "23:00");
   const total = await page.locator("#daily-rows tr td:first-of-type").evaluateAll(cells =>
-    cells.reduce((sum, cell) => sum + Number(cell.textContent.replaceAll(",", "")), 0));
-  assert.equal(total, Number((await page.locator("#total-tokens").innerText()).replaceAll(",", "")));
+    cells.reduce((sum, cell) => sum + Number((cell.title || cell.textContent).replaceAll(",", "")), 0));
+  const heading = page.locator("#total-tokens");
+  const exact = await heading.locator("[title]").getAttribute("title");
+  assert.equal(total, Number(exact.replaceAll(",", "")));
+  assert.match(await heading.locator("[title]").innerText(), /^10\.9 M$/);
   await page.locator("#daily-label").click();
   await chart.press("Home");
   await chart.press("ArrowRight");
@@ -1442,6 +1542,7 @@ async function runDemo({ output, og, readme } = {}) {
     await withFixture(project, { demo: true }, async endpoint => {
       await checkStartup(browser, endpoint);
       await checkOrcaSessions(browser, endpoint, output);
+      await checkMobileOrca(browser, endpoint, output);
       await checkLinkedDesktopDates(browser, endpoint);
       await checkUsageComparison(browser, endpoint, output);
       await checkReportDates(browser, endpoint);

@@ -228,7 +228,7 @@ a `scope` containing `from`, `to`, `today`, `timezone` and visible `devices`.
 For other filters and session details, use explicit dates without `scope`.
 Session list items and details use the optional `entryPoint` field to identify the
 platform that created a session. Currently the only supported value is `"orca"`.
-The desktop view filters on this field locally. Sessions without it count toward
+Both phone and desktop views filter on this field locally. Sessions without it count toward
 the overall totals and stay out of the cross-platform panel. Model breakdowns aggregate
 `totalTokens`, `costUSD` and `costPartial` by `model` across matching `sessionUsage` segments
 for the selected dates and visible devices.
@@ -334,6 +334,11 @@ buckets end with the dashboard's current hour. Each has an absolute ISO
 `start`, `totalTokens`, `costUSD` and `costPartial`. A null series means no
 compatible snapshot. Null tokens mark a missing hour, zero a reported empty
 hour. Labels use the returned `timezone`.
+
+When a platform matches, mobile usage includes a `platforms` array on the matching
+`sources[].daily[]` and reported `sources[].hourly[]` entries. Each platform/model pair
+has `id`, `model` (null when unknown), `totalTokens`, `costUSD` and `costPartial`.
+These subtotals omit session IDs and are already included in the usage totals.
 
 Only `format=mobile&hourly=1` can also return `sources[].hourly[].tools`.
 Each agent row has `id`, `name`, `totalTokens`, `costUSD`, `costPartial` and

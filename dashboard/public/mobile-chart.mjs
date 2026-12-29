@@ -1,3 +1,5 @@
+import { tokenMillions } from "./usage-math.mjs";
+
 let gradientId = 0;
 
 function svg(tag, attrs) {
@@ -37,7 +39,7 @@ function barScale(numbers, cost) {
   const ticks = Array.from({ length: high - low + 1 }, (_, i) => {
     const tick = high - i;
     const value = Math.min(Number.MAX_VALUE, Math.abs(tick) * step);
-    return (tick < 0 ? "−" : "") + (cost ? "$" : "") + compact(value);
+    return (tick < 0 ? "−" : "") + (cost ? "$" + compact(value) : tokenMillions(value) ?? compact(value));
   });
   return { ticks, y: (value) => 100 * (high - value / step) / (high - low) };
 }
@@ -165,7 +167,7 @@ export function createTrendChart({ series, metric, ambient, cumulative = false, 
   }));
   if (curve) addCurve(plot, points);
   const summaries = series.map((item) => {
-    const tokens = Number.isFinite(item.totalTokens) ? compact(item.totalTokens, 4) : "—";
+    const tokens = Number.isFinite(item.totalTokens) ? tokenMillions(item.totalTokens) ?? compact(item.totalTokens, 4) : "—";
     const prefix = cumulative ? (zh ? "累计 " : "Cum. ") : "";
     return `${prefix}${tokens} ${zh ? "Token · 估算" : "tokens · Est."} ${estimate(item)}`;
   });

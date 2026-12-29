@@ -81,6 +81,20 @@ Choose **Last 90 days**, apply custom dates or step to another period on any pag
 others follow. Reloading or opening a new tab starts on **Last 7 days**. Each page keeps
 its own device, agent and model filters.
 
+Both dashboards show token counts above 10 million in millions (M). For example,
+1.2 billion appears as 1,200 M. Counts and cost calculations keep their original precision.
+
+On a phone with recorded usage, tap **Share report** in **Overview** to preview and
+save a PNG or share it through the system share sheet where supported. The image is
+created locally with the date, selected period, token count and up to three recognized
+public models. It excludes custom model names, devices, projects, sessions and costs.
+The QR code opens the [public repository](https://github.com/koven2049/abacat).
+
+On a phone, scroll to **Cross-platform agents** in **Overview** or **Breakdown**.
+Tap **Orca** for each model’s tokens, share and estimated cost. A dash means no price
+was available. An asterisk marks partial costs. Tap **View sessions** to see Orca
+sessions for the selected device and period.
+
 On desktop, **Usage → Cross-platform agents** groups token counts by platform.
 Expand **Model breakdown** under **Orca** to see tokens, share of Orca tokens and estimated USD
 per model. Each request counts toward its own model, even in a mixed session. Missing prices

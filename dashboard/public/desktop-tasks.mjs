@@ -1,4 +1,4 @@
-import { TASK_CATEGORIES, categoryName, compactNumber, exactNumber, ringMarkup, taskText } from "./tasks-public.mjs";
+import { TASK_CATEGORIES, categoryName, compactTokens, exactNumber, ringMarkup, taskText } from "./tasks-public.mjs";
 import { formatters } from "./session-format.mjs";
 import { createReportDates, reportHeading } from "./desktop-dates.mjs";
 
@@ -195,7 +195,7 @@ export function createDesktopTasks(deps) {
       [t("已识别项目", "Projects"), exactNumber(summary.projectCount)],
       [t("主会话", "Main sessions"), exactNumber(summary.sessionCount)],
       [t("已知轮次", "Known rounds"), summary.roundsPartial ? `${exactNumber(summary.rounds)}*` : exactNumber(summary.rounds)],
-      [t("已知 Token", "Known tokens"), data.tokenKnown ? compactNumber(summary.tokens) : t("未提供", "Not provided")],
+      [t("已知 Token", "Known tokens"), data.tokenKnown ? compactTokens(summary.tokens) : t("未提供", "Not provided")],
     ];
     for (const [label, value] of items) {
       const cell = document.createElement("div");
@@ -260,14 +260,14 @@ export function createDesktopTasks(deps) {
     const paint = (index) => {
       const row = rows[index];
       if (!row) {
-        center.innerHTML = `<strong>${activeMetric === "tokens" ? compactNumber(total) : exactNumber(total)}</strong>
+        center.innerHTML = `<strong>${activeMetric === "tokens" ? compactTokens(total) : exactNumber(total)}</strong>
           <span>${activeMetric === "tokens" ? t("Token 用量", "Tokens") : t("会话数", "Sessions")}</span>
           <small>${t("合计", "Total")}</small>`;
       } else {
         const share = total > 0 ? (100 * (row[activeMetric] ?? 0)) / total : 0;
         center.innerHTML = `<strong>${share.toFixed(1)}%</strong>
           <span>${row.label}</span>
-          <small>${activeMetric === "tokens" ? `${compactNumber(row.tokens)} Token` : t(`${row.sessions} 个会话`, `${row.sessions} sessions`)}</small>`;
+          <small>${activeMetric === "tokens" ? `${compactTokens(row.tokens)} Token` : t(`${row.sessions} 个会话`, `${row.sessions} sessions`)}</small>`;
       }
       buttons.forEach((button, i) => button.classList.toggle("on", i === index));
       circles.forEach((circle, i) => { circle.style.opacity = index < 0 || i === index ? "1" : ".28"; });
@@ -288,7 +288,7 @@ export function createDesktopTasks(deps) {
       const sessions = document.createElement("span");
       sessions.textContent = exactNumber(row.sessions);
       const tokens = document.createElement("b");
-      tokens.textContent = tokenKnown ? compactNumber(row.tokens) : "—";
+      tokens.textContent = tokenKnown ? compactTokens(row.tokens) : "—";
       button.append(label, bar, sessions, tokens);
       button.addEventListener("pointerenter", () => paint(index));
       button.addEventListener("focus", () => paint(index));
@@ -299,7 +299,7 @@ export function createDesktopTasks(deps) {
     }
     const totalSessions = rows.reduce((sum, row) => sum + row.sessions, 0);
     const totalTokens = rows.reduce((sum, row) => sum + row.tokens, 0);
-    totalRow.innerHTML = `<span>${t("合计", "Total")}</span><span></span><b>${exactNumber(totalSessions)}</b><b>${tokenKnown ? compactNumber(totalTokens) : "—"}</b>`;
+    totalRow.innerHTML = `<span>${t("合计", "Total")}</span><span></span><b>${exactNumber(totalSessions)}</b><b>${tokenKnown ? compactTokens(totalTokens) : "—"}</b>`;
     paint(-1);
   }
 
@@ -370,23 +370,23 @@ export function createDesktopTasks(deps) {
           <td><button type="button" class="tasks-project-button" data-task-project="${project.id}" style="--pc:${project.id === "__missing__" ? "#96a4a1" : project.id === "__unassigned__" ? "#919d99" : projectColor(data.projects.indexOf(project))}">${escapeHtml(projectLabel(project))}</button></td>
           <td>${exactNumber(project.sessions)}</td><td>${share(project, "sessions")}</td>
           <td>${exactNumber(project.rounds)}${project.roundsPartial ? "*" : ""}</td>
-          <td title="${tokenKnown ? exactNumber(project.tokens) : ""}">${tokenKnown ? compactNumber(project.tokens) : "—"}</td>
+          <td title="${tokenKnown ? exactNumber(project.tokens) : ""}">${tokenKnown ? compactTokens(project.tokens) : "—"}</td>
           <td>${share(project, "tokens")}</td></tr>`).join("")}</tbody>
         <tfoot><tr><td>${t("合计", "Total")}</td><td>${exactNumber(totals.sessions)}</td><td>${totals.sessions > 0 ? "100.0%" : "0.0%"}</td>
-          <td>${exactNumber(totals.rounds)}</td><td>${tokenKnown ? compactNumber(totals.tokens) : "—"}</td><td>${tokenKnown ? (totals.tokens > 0 ? "100.0%" : "0.0%") : "—"}</td></tr></tfoot>
+          <td>${exactNumber(totals.rounds)}</td><td>${tokenKnown ? compactTokens(totals.tokens) : "—"}</td><td>${tokenKnown ? (totals.tokens > 0 ? "100.0%" : "0.0%") : "—"}</td></tr></tfoot>
       </table></div>`;
     const partsBy = { sessions: panelParts("sessions"), tokens: panelParts("tokens") };
     const readout = (metricKey, part) => {
       const target = container.querySelector(`[data-pie-readout="${metricKey}"]`);
       if (!target) return;
       if (!part) {
-        target.innerHTML = `<span>${t("合计", "Total")}</span><strong>${metricKey === "tokens" ? (tokenKnown ? compactNumber(totals.tokens) : "—") : exactNumber(totals.sessions)}</strong>`;
+        target.innerHTML = `<span>${t("合计", "Total")}</span><strong>${metricKey === "tokens" ? (tokenKnown ? compactTokens(totals.tokens) : "—") : exactNumber(totals.sessions)}</strong>`;
         return;
       }
       const total = totals[metricKey];
       const value = part[metricKey] ?? 0;
       target.innerHTML = `<span>${escapeHtml(part.name)}</span><strong>${total > 0 ? ((100 * value) / total).toFixed(1) + "%" : "0.0%"}</strong>
-        <small>${metricKey === "tokens" ? (tokenKnown ? `${compactNumber(value)} Token` : "—") : t(`${value} 个会话`, `${value} sessions`)}</small>`;
+        <small>${metricKey === "tokens" ? (tokenKnown ? `${compactTokens(value)} Token` : "—") : t(`${value} 个会话`, `${value} sessions`)}</small>`;
     };
     readout("sessions", null);
     readout("tokens", null);
@@ -510,7 +510,7 @@ export function createDesktopTasks(deps) {
       rounds.textContent = row.rounds == null ? "—" : exactNumber(row.rounds);
       const tokens = document.createElement("span");
       const tokenless = row.agentId === "qoder";
-      tokens.textContent = tokenKnown && !tokenless ? compactNumber(row.tokens) : "—";
+      tokens.textContent = tokenKnown && !tokenless ? compactTokens(row.tokens) : "—";
       tokens.title = tokenKnown && !tokenless ? exactNumber(row.tokens) : "";
       const cost = document.createElement("span");
       cost.textContent = money(row.costUSD) + (row.costPartial && row.costUSD != null ? "*" : "");

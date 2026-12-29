@@ -27,7 +27,7 @@ const verificationPath = /^\/([0-9a-f]{32}\.txt)$/;
 const pwa = require("./pwa.js");
 const js = "text/javascript; charset=utf-8";
 const managementScripts = ["core-ui.mjs", "core-controls.mjs", "management.js", "app-actions.js", "app.js"];
-const reportScripts = ["tasks-public.mjs", "usage-days.mjs", "desktop-dates.mjs"];
+const reportScripts = ["token-format.mjs", "tasks-public.mjs", "usage-days.mjs", "desktop-dates.mjs"];
 const dateStyles = ["core.css", "styles.css", "date-filters.css"];
 const assets = {
   ...pwa.assets,
@@ -59,8 +59,10 @@ const assets = {
   "/mobile.js": [js, "core-ui.mjs", "core-controls.mjs", "mobile-view.mjs", "mobile.js"],
   "/mobile-view.mjs": [js, "mobile-view.mjs"],
   "/mobile-tools.mjs": [js, "mobile-tools.mjs"],
+  "/mobile-share.mjs": [js, "mobile-share.mjs"],
   "/mobile-usage.mjs": [js, "mobile-usage.mjs"],
   "/mobile-chart.mjs": [js, "mobile-chart.mjs"],
+  "/token-format.mjs": [js, "token-format.mjs"],
   "/usage-math.mjs": [js, "usage-math.mjs"],
   "/usage-days.mjs": [js, "usage-days.mjs"],
   "/styles.css": ["text/css; charset=utf-8", ...dateStyles, "usage.css", "prices.css", "session.css", "cache.css"],
@@ -75,7 +77,7 @@ const assets = {
   "/usage-view.js": ["text/javascript; charset=utf-8", "usage-days.mjs", "usage-view.mjs"],
   "/prices-view.js": ["text/javascript; charset=utf-8", "prices-view.mjs"],
   "/price-dialogs.mjs": ["text/javascript; charset=utf-8", "price-dialogs.mjs"],
-  "/signin.js": ["text/javascript; charset=utf-8", "core-ui.mjs", "core-controls.mjs", "tasks-public.mjs", "signin.js"],
+  "/signin.js": ["text/javascript; charset=utf-8", "core-ui.mjs", "core-controls.mjs", "token-format.mjs", "tasks-public.mjs", "signin.js"],
   "/api-guide.js": [js, "api-guide.js"],
   "/management.js": ["text/javascript; charset=utf-8", "management.js"],
   "/source-controls.js": ["text/javascript; charset=utf-8", "source-controls.js"],
@@ -158,6 +160,13 @@ function assetContents(parts) {
       (line, file) => parts.includes(file) ? "" : line);
     return source;
   });
+  if (parts.includes("mobile-share.mjs")) {
+    // The same public QR is bundled for every installation, independent of the request origin.
+    const repository = "https://github.com/koven2049/abacat";
+    const { data } = require("./vendor/uqr.cjs").encode(repository, { ecc: "Q", border: 4 });
+    const matrix = data.map(row => row.map(Number).join(""));
+    files.unshift("const project = " + JSON.stringify({ repository, matrix }) + ";");
+  }
   if (parts.includes("prices-view.mjs")) {
     const markup = fs.readFileSync(path.join(publicDir, "prices.html"), "utf8");
     files.unshift("const pricesMarkup = " + JSON.stringify(markup) + ";");

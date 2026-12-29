@@ -67,7 +67,7 @@ async function checkMobile(browser, endpoint, capture, checkLayout, checkBrand) 
       return launch;
     }
     const launch = await checkInstallName("Abacat");
-    assert.equal(await tokens(), "12.86M");
+    assert.equal(await tokens(), "12.9 M");
     assert.equal(await page.locator("#total-cost").textContent(), "$46.28");
     const todayHours = await points();
     assert.ok(todayHours >= 1 && todayHours <= 24);
@@ -245,12 +245,12 @@ async function checkMobile(browser, endpoint, capture, checkLayout, checkBrand) 
     assert.equal(await agentModels.count(), 0);
     await tap("overview");
     await tap("period", "7d");
-    assert.equal(await tokens(), "65.04M");
+    assert.equal(await tokens(), "65 M");
     const weeklyCost = await page.locator("#total-cost").innerText();
     await choose("period", "30d");
     assert.equal(await points(), 30);
     const monthly = await tokens();
-    assert.notEqual(monthly, "65.04M");
+    assert.notEqual(monthly, "65 M");
     assert.notEqual(await page.locator("#total-cost").innerText(), weeklyCost);
     assert.equal(await page.locator(".plot .adjust").innerText(), "30-day trend");
     await point(14).tap();
@@ -262,7 +262,7 @@ async function checkMobile(browser, endpoint, capture, checkLayout, checkBrand) 
     await tap("details");
     assert.equal(await page.locator(".donut-label b").innerText(), monthly);
     await tap("period", "7d");
-    assert.equal(await page.locator(".donut-label b").innerText(), "65.04M");
+    assert.equal(await page.locator(".donut-label b").innerText(), "65 M");
     await tap("overview");
     assert.equal(await points(), 7);
     await tap("period", "30d");
@@ -321,7 +321,7 @@ async function checkMobile(browser, endpoint, capture, checkLayout, checkBrand) 
     assert.equal(await tokens(), rolling);
     await choose("period", "7d");
     assert.equal(await points(), 7);
-    assert.equal(await tokens(), "65.04M");
+    assert.equal(await tokens(), "65 M");
     assert.equal(await page.locator("#total-cost").innerText(), weeklyCost);
     await tap("displayMetric", "totalTokens");
     assert.equal(await page.locator(".is-ambient").evaluate(el => getComputedStyle(el).backgroundColor), "rgb(11, 27, 23)");
@@ -330,7 +330,7 @@ async function checkMobile(browser, endpoint, capture, checkLayout, checkBrand) 
     await point(1).tap();
     assert.match(await page.locator(".trend-chart-tip:visible").innerText(), /tokens.*\$/i);
     await tap("exit");
-    assert.equal(await tokens(), "65.04M");
+    assert.equal(await tokens(), "65 M");
     assert.notEqual(filtered, await tokens());
     assert.equal(await points(), 7);
     await page.setViewportSize({ width: 320, height: 568 });
@@ -401,12 +401,12 @@ async function checkMobile(browser, endpoint, capture, checkLayout, checkBrand) 
     await checkBrand(cold, true);
     assert.equal(await cold.title(), "账房猫");
     assert.equal(await cold.locator(".brand").innerText(), "账房猫");
-    assert.doesNotMatch(await cold.locator("body").innerText(), /MacBook|65\.04M|Codex/);
+    assert.doesNotMatch(await cold.locator("body").innerText(), /MacBook|65 M|Codex/);
     await cold.close();
     await page.reload();
     await page.locator("#offline-retry").waitFor();
     assert.equal(await page.locator("#total-tokens").count(), 0);
-    assert.doesNotMatch(await page.locator("body").innerText(), /MacBook|65\.04M|Codex/);
+    assert.doesNotMatch(await page.locator("body").innerText(), /MacBook|65 M|Codex/);
     await checkReload(page, () => context.setOffline(false), "mobile");
     await ready();
     await checkInstallName("账房猫");
@@ -422,7 +422,7 @@ async function checkMobile(browser, endpoint, capture, checkLayout, checkBrand) 
     await page.reload();
     await page.locator("#offline-title").waitFor();
     assert.equal(await page.title(), "账房猫");
-    assert.doesNotMatch(await page.locator("body").innerText(), /MacBook|65\.04M|Codex/);
+    assert.doesNotMatch(await page.locator("body").innerText(), /MacBook|65 M|Codex/);
     assert.deepEqual(errors, []);
   } finally {
     await context.close();
@@ -569,6 +569,13 @@ async function checkAgentModelData(browser, endpoint, checkLayout) {
     const click = (action, value) => page.locator(`[data-action="${action}"]` +
       (value == null ? "" : `[data-value="${value}"]`)).click();
     await page.goto(endpoint.base + "/#mobile");
+    await click("share");
+    const report = page.locator(".share-card");
+    await report.waitFor();
+    const label = await report.getAttribute("aria-label");
+    assert.match(label, /8,123,456,789 M Token/);
+    assert.doesNotMatch(label, /Desk|Laptop|vendor|local-model|OpenCode|alpha|\$/);
+    await click("close-sheet");
     await click("details");
     const longRow = page.locator(".detail-row").first();
     const scroll = page.locator(".mobile-scroll");
@@ -587,7 +594,7 @@ async function checkAgentModelData(browser, endpoint, checkLayout) {
       ["模型 / 占比", "Token / 估算 USD"]);
     assert.equal(await longRow.locator("b").textContent(), longName);
     assert.ok(await lines(longRow.locator("b")) > 1);
-    assert.equal(await longRow.locator(".model-token").textContent(), "8,123,456,789,012,345");
+    assert.equal(await longRow.locator(".model-token").textContent(), "8,123,456,789 M");
     assert.equal(await longRow.locator(".model-estimate").textContent(), "$42.25*");
     await assertStacked(longRow.locator(".model-token"), longRow.locator(".model-estimate"));
     assert.deepEqual(await page.locator(".model-column .model-estimate").allTextContents(),
@@ -611,7 +618,7 @@ async function checkAgentModelData(browser, endpoint, checkLayout) {
     assert.ok(await lines(agentModels.locator("tbody th").first()) > 1);
     assert.deepEqual(await agentModels.locator("tbody th").allTextContents(),
       [longName, "local-model", "alpha", "beta", "gamma", "delta", "epsilon"]);
-    assert.deepEqual(await agentTokens(), ["8,123,456,789,012,345", "600", "50", "40", "30", "20", "10"]);
+    assert.deepEqual(await agentTokens(), ["8,123,456,789 M", "600", "50", "40", "30", "20", "10"]);
     assert.deepEqual(await agentCosts(), ["$42.25*", "$1.75", "$0.00", "—", "—", "—", "—"]);
     await assertStacked(agentModels.locator(".model-token").first(),
       agentModels.locator("tbody .agent-model-cost-stacked").first());
@@ -791,7 +798,7 @@ async function checkRecovery(browser, endpoint) {
       await refresh.click();
       await warning.waitFor();
       assert.equal(await warning.innerText(), "Refresh failed");
-      assert.equal(await page.locator("#total-tokens").innerText(), "12.86M");
+      assert.equal(await page.locator("#total-tokens").innerText(), "12.9 M");
       assert.equal(await page.locator("[data-point]").count(), initialPoints);
       assert.ok(await page.locator(".display-foot .sync").evaluate(el => {
         const time = el.querySelector(".sync-time");
@@ -826,7 +833,7 @@ async function checkRecovery(browser, endpoint) {
       { times: 1 });
     await refresh.click();
     await warning.waitFor();
-    assert.equal(await page.locator("#total-tokens").innerText(), "65.04M");
+    assert.equal(await page.locator("#total-tokens").innerText(), "65 M");
     await refresh.click();
     await warning.waitFor({ state: "detached" });
     await page.route(route, async intercept => {
@@ -850,7 +857,7 @@ async function checkAndroid(browser, endpoint, checkLayout) {
     await page.goto(endpoint.base);
     await page.locator('[data-ready="mobile"] #total-tokens').waitFor();
     assert.match(await page.evaluate(() => navigator.userAgent), /Android/);
-    assert.equal(await page.locator("#total-tokens").innerText(), "12.86M");
+    assert.equal(await page.locator("#total-tokens").innerText(), "12.9 M");
     await page.waitForFunction(() => navigator.serviceWorker.controller);
     const session = await context.newCDPSession(page);
     const manifest = await session.send("Page.getAppManifest");

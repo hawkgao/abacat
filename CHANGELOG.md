@@ -2,6 +2,12 @@
 
 [简体中文](docs/CHANGELOG.zh.md)
 
+## 1.5.0 - 2026-12-29
+
+- Create a usage card on your phone with a QR code linking to Abacat on GitHub. Costs, devices and sessions stay off the image.
+- Tap Orca on the mobile overview or breakdown to see model usage and costs, then open matching sessions.
+- Show token counts over 10 million in millions (M) on desktop and mobile.
+
 ## 1.4.0 - 2026-12-29
 
 - Match Orca sessions from current Codex, Claude Code and Kimi clients, including large Orca databases. The next sync also links historical usage where creation records remain.

@@ -128,7 +128,7 @@ function summary(input) {
 function compact(value, decimals) {
   if (value === null) return "—";
   if (Math.abs(value) < 1000) return String(value);
-  const units = ["", "K", "M", "B", "T", "P"];
+  const units = ["", "K", "M"];
   let unit = 0;
   while (Math.abs(Number(value.toFixed(decimals))) >= 1000 && unit < units.length - 1) {
     value /= 1000;

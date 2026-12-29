@@ -101,10 +101,10 @@ function tokenBreakdown(detail, f, t) {
   }, meteredLabels);
   if (!parts.length) return;
   return {
-    kind: "tokens", title: t("Token 构成", "Token breakdown"), parts, format: f.whole,
+    kind: "tokens", title: t("Token 构成", "Token breakdown"), parts, format: f.tokens,
     summary: `<p class="session-note">${estimate.length ? t("分类估算", "Estimated breakdown") : t("按计量分类", "Metered breakdown")}</p>`,
     notes: !estimate.length && detail.reasoningTokens > 0 ? `<p class="session-note">
-      ${t("输出中的推理 Token", "Reasoning tokens in output")} · ${f.whole(detail.reasoningTokens)}
+      ${t("输出中的推理 Token", "Reasoning tokens in output")} · ${f.tokens(detail.reasoningTokens)}
     </p>` : "",
   };
 }
@@ -144,14 +144,14 @@ function contextUsage(detail, f, t) {
   const breakdown = !hasLimit && composition.length > 0;
   return {
     kind: "context", title: breakdown ? t("上下文构成（估算）", "Context breakdown (estimated)") :
-      t("上下文占用", "Context usage"), parts: breakdown ? composition : capacity, format: f.whole,
-    summary: `<p class="session-note">${f.whole(used)}${hasLimit ? ` / ${f.whole(limit)}` : ""} Token${hasLimit &&
+      t("上下文占用", "Context usage"), parts: breakdown ? composition : capacity, format: f.tokens,
+    summary: `<p class="session-note">${f.tokens(used)}${hasLimit ? ` / ${f.tokens(limit)}` : ""} Token${hasLimit &&
       (used === 0 || used > limit) ? " · " + f.share(used / limit) : ""}</p>`,
     notes: `${!hasLimit ? `<p class="session-note">${t("未提供窗口上限", "Window limit unavailable")}</p>` : ""}
       ${stamp ? `<p class="session-note">${t("最近一次请求", "Latest request")} ${stamp}</p>` : ""}
       ${!breakdown && composition.length ? `<div class="session-line session-context-parts">
         <strong>${t("上下文构成", "Context breakdown")}</strong><span class="session-note">${t("估算", "Estimated")}</span>
-      </div>${partList(composition, f.whole, f, t)}` : ""}`,
+      </div>${partList(composition, f.tokens, f, t)}` : ""}`,
   };
 }
 
@@ -374,7 +374,7 @@ export function createSessionView(root, {
       for (const id of options) {
         if ((matchesAgent && matchesPlatform) || id === model) models.set(id, id);
       }
-      if (!phone && matchesAgent && matchesModel) {
+      if (matchesAgent && matchesModel) {
         const name = platformNames.get(row.entryPoint);
         if (name) platforms.set(row.entryPoint, name);
       }
@@ -414,7 +414,7 @@ export function createSessionView(root, {
     if (!rows) return `<p class="session-status" role="status">${t("正在加载会话…", "Loading sessions…")}</p>`;
     return `${partial ? `<p class="session-list-note">${t("部分设备或来源缺少会话数据。", "Some devices or sources lack session data.")}</p>` : ""}
     ${rows.length ? `${sessionRows(phone ? rows.slice(0, visibleRows) : rows, {
-      f, t, selected, model, byDay: sort === "latest", showPlatform: !phone,
+      f, t, selected, model, byDay: sort === "latest", showPlatform: true,
     })}
     ${rows.length > visibleRows ? `<button type="button" class="session-clear" data-session-command="more">${t("更多会话", "More sessions")}</button>` : ""}
     ${rows.some(row => row.costPartial && row.costUSD != null) ? `<p class="session-list-note">${t("* 仅含已知费用", "* Known costs only")}</p>` : ""}`
@@ -491,7 +491,7 @@ export function createSessionView(root, {
           ${phone ? `<strong>${t("会话分析", "Session analysis")}</strong>` : ""}
         </div>
         <div class="session-detail-body">${detailFailed ? retry("detail", t("无法加载此会话。", "Couldn’t load this session."), t)
-          : detail ? sessionDetail(detail, { t, f, cacheOpen, showPlatform: !phone })
+          : detail ? sessionDetail(detail, { t, f, cacheOpen, showPlatform: true })
           : `<p class="session-status" role="status">${t("正在加载分析…", "Loading session analysis…")}</p>`}</div>
       </section>` : "";
     // Selecting a row or receiving its diagnostics leaves filters and list DOM intact.
@@ -628,7 +628,7 @@ export function createSessionView(root, {
       lastLanguage !== locale() || lastTimezone !== timezone();
     const nextAgent = filters.agent || "", nextModel = filters.model || "";
     const seeded = resetFilters || prefill.agent !== nextAgent || prefill.model !== nextModel;
-    const nextEntryPoint = !phone && platformNames.has(filters.entryPoint)
+    const nextEntryPoint = platformNames.has(filters.entryPoint)
       ? filters.entryPoint : "";
     const entrySeeded = resetFilters || prefill.entryPoint !== nextEntryPoint;
     if (entrySeeded) entryPoint = nextEntryPoint;
@@ -660,7 +660,7 @@ export function createSessionView(root, {
       case "agent": agent = value; break;
       case "model": model = value; break;
       case "entryPoint":
-        if (phone || (value && !platformNames.has(value))) return;
+        if (value && !platformNames.has(value)) return;
         entryPoint = value;
         break;
       default: return;
@@ -707,7 +707,7 @@ export function createSessionView(root, {
   owner.addEventListener?.("keydown", dismissSlice, true);
   return {
     load,
-    selection: () => ({ agent, model, sort, ...(phone ? {} : { entryPoint }) }),
+    selection: () => ({ agent, model, sort, ...(phone && !entryPoint ? {} : { entryPoint }) }),
     close: () => back(),
     destroy() {
       destroyed = true;

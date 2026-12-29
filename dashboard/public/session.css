@@ -478,6 +478,10 @@
 .session-phone .session-toolbar > * { flex: 1 1 100%; max-width: none; }
 .session-phone .session-list-summary { gap: .25rem .75rem; }
 .session-phone .session-filters { grid-template-columns: auto repeat(3, minmax(0, 1fr)); }
+.session-phone .session-filters:has([data-session-control="entryPoint"]) {
+  grid-template-columns: auto repeat(2, minmax(0, 1fr));
+}
+.session-phone .session-filters:has([data-session-control="entryPoint"]) > .session-icon { grid-row: span 2; }
 .session-phone .session-sort span { padding-inline: .1rem; }
 /* Keep the native picker and its full touch target while long names wrap. */
 .session-phone .session-filters .session-filter {

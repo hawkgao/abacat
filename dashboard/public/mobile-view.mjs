@@ -1,10 +1,11 @@
 import { createTrendChart } from "./mobile-chart.mjs";
-import { mobileUsage, widgetLeaders, delta, dailyTrend, hourlyTrend, todayTrend } from "./mobile-usage.mjs";
+import { mobileUsage, widgetLeaders, widgetModelName, delta, dailyTrend, hourlyTrend, todayTrend } from "./mobile-usage.mjs";
 import { shiftDate } from "./usage-days.mjs";
-import { deviceChoices, RANK_ROWS, splitUsageRanks, sumUsage } from "./usage-math.mjs";
-import { renderCacheSummary } from "./session-format.mjs";
+import { deviceChoices, RANK_ROWS, splitUsageRanks, sumUsage, tokenMillions } from "./usage-math.mjs";
+import { platformNames, renderCacheSummary } from "./session-format.mjs";
 
 const icons = {
+  share: '<path d="M12 15V3m-4 4 4-4 4 4M6 10H4v11h16V10h-2"/>',
   more: '<path d="M5 12h.01M12 12h.01M19 12h.01" stroke-width="3.5"/>',
   close: '<path d="m6 6 12 12M18 6 6 18"/>',
   devices:
@@ -79,18 +80,22 @@ function toggle(key, options, active, cls = "segmented") {
     pressed(control(key, value, "", label), String(active) === value)));
 }
 
-function compact(n, digits) {
+function compact(n) {
+  return tokenMillions(n) ?? shortNumber(n);
+}
+
+function shortNumber(n, digits) {
   if (n == null) return "—";
-  let i = Math.min(digits == null ? 4 : 5, Math.floor(Math.log10(Math.max(1, Math.abs(n))) / 3));
+  let i = Math.min(digits == null ? 4 : 2, Math.floor(Math.log10(Math.max(1, Math.abs(n))) / 3));
   if (!i) return String(n);
   const places = digits ?? (Math.abs(n / 1000 ** i) >= 100 ? 1 : 2);
-  if (digits != null && i < 5 && Math.abs(Number((n / 1000 ** i).toFixed(places))) >= 1000) i++;
+  if (digits != null && i < 2 && Math.abs(Number((n / 1000 ** i).toFixed(places))) >= 1000) i++;
   return (n / 1000 ** i).toFixed(places) + " KMBTP"[i];
 }
 
 function dollars({ costUSD: n, costPartial }) {
   if (n == null) return "—";
-  const value = Math.abs(n) >= 100000 ? compact(n)
+  const value = Math.abs(n) >= 100000 ? shortNumber(n)
     : Math.abs(n) > 0 && Math.abs(n) < 0.005 ? Number(n.toPrecision(2)).toString() : n.toFixed(2);
   return "$" + value + (costPartial ? "*" : "");
 }
@@ -139,6 +144,7 @@ export function accumulateSeries(series) {
 
 export function createMobileView({ screen, sheet, state: s, t, api, language, clearSessionFilter, openSessions, preview }) {
   const localId = id => preview ? "mobile-preview-" + id : id;
+  const openPlatforms = new Set();
   const overviewCache = ".summary > .cache-summary";
   const appearance = preview ? null : document.querySelector(".appearance-panel");
   const logout = preview ? null : document.getElementById("logout");
@@ -210,7 +216,9 @@ export function createMobileView({ screen, sheet, state: s, t, api, language, cl
   function overviewLinks() {
     return el("div", "overview-links",
       control("detail-section", "cache", "open-sessions", t("缓存分析", "Cache analysis"), icon("right")),
-      sessionsLink());
+      sessionsLink(),
+      data.total.totalTokens > 0 ? control("share", null, "open-sessions", icon("share"),
+        t("分享战报", "Share report")) : null);
   }
 
   function sessionsLink(value, label) {
@@ -226,10 +234,10 @@ export function createMobileView({ screen, sheet, state: s, t, api, language, cl
   }
 
   function sessionFilters(scope) {
-    const { model, agent, device = scope.device } = s.sessionFilter ?? {};
+    const { model, agent, entryPoint, device = scope.device } = s.sessionFilter ?? {};
     const label = agent && !model ? data.groups.agent.find(row => row.id === agent)?.name ?? agent : undefined;
     const deviceName = device ? data.devices.find(row => row.id === device)?.name ?? device : all();
-    return { ...scope, model, agent, device, deviceName, label };
+    return { ...scope, model, agent, entryPoint, device, deviceName, label };
   }
 
   // Keep the overview independent of the interactive detail views. Ignore
@@ -441,6 +449,27 @@ export function createMobileView({ screen, sheet, state: s, t, api, language, cl
         el("span", "rank-main", el("span", "split", name, number), meter)),
       row.name + t(" 明细", " details") + " · " + compact(row.totalTokens) + " Token"));
     }
+    const platforms = platformUsage();
+    if (platforms) section.append(platforms);
+    return section;
+  }
+
+  function platformUsage() {
+    const rows = data.platforms.filter(row => platformNames.has(row.id) && row.totalTokens !== 0);
+    if (!rows.length) return null;
+    const tokens = new Intl.NumberFormat(language());
+    const section = el("section", "mobile-platforms", el("h2", "", t("跨平台 Agent", "Cross-platform agents")));
+    for (const row of rows) {
+      const name = platformNames.get(row.id);
+      const summary = el("summary", "", el("strong", "", name),
+        el("span", "rank-amount", compact(row.totalTokens) + " Token", el("small", "", dollars(row))), icon("down"));
+      const link = named(control("platform-sessions", row.id, "open-sessions",
+        t("查看会话", "View sessions"), icon("right")), t("查看会话 · ", "View sessions · ") + name);
+      const details = el("details", "", summary, modelTable(row, tokens, true), link);
+      details.dataset.platform = row.id;
+      details.open = openPlatforms.has(row.id);
+      section.append(details);
+    }
     return section;
   }
 
@@ -513,20 +542,30 @@ export function createMobileView({ screen, sheet, state: s, t, api, language, cl
       if (!agent.incomplete) section.append(empty());
       return section;
     }
+    section.append(modelTable(agent, tokens));
+    return section;
+  }
+
+  function modelTable(agent, tokens, showShare = false) {
     const usd = t("估算 USD", "Est. USD");
     const header = el("tr", "", el("th", "", t("模型", "Model")),
       el("th", "", t("Token", "Tokens"), el("span", "agent-model-cost-stacked", usd)),
       el("th", "agent-model-cost", usd));
     for (const cell of header.children) cell.scope = "col";
     const body = el("tbody", "", ...agent.models.map(model => {
-      const name = el("th", "", model.name);
+      const name = el("th", "", model.name || t("未知模型", "Unknown model"));
+      if (showShare) {
+        const share = fraction(model.totalTokens, agent.totalTokens);
+        name.append(el("small", "", share > 0 && share < .001 ? "<0.1%" : percent(share)));
+      }
       name.scope = "row";
       const cost = dollars(model);
-      return el("tr", "", name, el("td", "", el("span", "model-token", tokens.format(model.totalTokens)),
+      const value = el("span", "model-token", tokenMillions(model.totalTokens) ?? tokens.format(model.totalTokens));
+      value.title = tokens.format(model.totalTokens);
+      return el("tr", "", name, el("td", "", value,
         el("span", "agent-model-cost-stacked", cost)), el("td", "agent-model-cost", cost));
     }));
-    section.append(el("table", "agent-model-table", el("thead", "", header), body));
-    return section;
+    return el("table", "agent-model-table", el("thead", "", header), body);
   }
 
   function details() {
@@ -552,7 +591,7 @@ export function createMobileView({ screen, sheet, state: s, t, api, language, cl
       const label = el("span", "detail-name", line, el("span", "",
         el("b", "", row.name), el("small", "detail-share", share,
           row.other ? icon("down") : s.group === "agent" ? null : icon("right"))));
-      const volume = models ? el("span", "detail-amount", el("span", "model-token", tokens.format(row.totalTokens)),
+      const volume = models ? el("span", "detail-amount", el("span", "model-token", tokenMillions(row.totalTokens) ?? tokens.format(row.totalTokens)),
         el("small", "model-estimate", dollars(row))) : el("span", "", compact(row.totalTokens));
       const action = row.other ? "tail" : s.group === "agent" ? "select" : "sessions";
       const button = control(action, row.id, "detail-row",
@@ -660,6 +699,11 @@ export function createMobileView({ screen, sheet, state: s, t, api, language, cl
     const previousScroller = screen.querySelector(".mobile-scroll");
     const scroll = resetScroll ? 0 : previousScroller?.scrollTop ?? 0;
     const activeCache = active?.closest(overviewCache);
+    const activePlatform = active?.closest("details[data-platform]")?.dataset.platform;
+    for (const item of screen.querySelectorAll("details[data-platform]")) {
+      if (item.open) openPlatforms.add(item.dataset.platform);
+      else openPlatforms.delete(item.dataset.platform);
+    }
     overviewCacheOpen = screen.querySelector(overviewCache)?.open ?? overviewCacheOpen;
     const showDetails = !s.ambient && s.page === "details";
     const showSessions = !s.ambient && s.page === "sessions";
@@ -687,8 +731,8 @@ export function createMobileView({ screen, sheet, state: s, t, api, language, cl
       loadAnalysis();
     } else {
       const content = showSessions || showTools ? [analysisMount()]
-        : showDetails ? [detailToggle(), ...(showCache ? [analysisMount()] : details())]
-        : [notes(), el("div", "overview",
+        : showDetails ? [detailToggle(), ...(showCache ? [analysisMount()] : details()), showCache ? null : platformUsage()]
+        : [notes(data.platforms.some(row => row.costPartial)), el("div", "overview",
           el("div", "summary", totals(), cacheSummary(overviewCacheOpen), plot(), overviewLinks()), ranks())];
       const scroller = el("div", "mobile-scroll", ...content);
       if (!preview && s.page === "overview" && document.getElementById("year-entry")) {
@@ -708,7 +752,8 @@ export function createMobileView({ screen, sheet, state: s, t, api, language, cl
       const next = Array.from(screen.querySelectorAll("[data-action]")).find(item =>
         item.localName === active.localName && item.dataset.action === active.dataset.action &&
         item.dataset.value === active.dataset.value && item.getClientRects().length);
-      const fallback = activeCache ? screen.querySelector(overviewCache + " > summary")
+      const fallback = activePlatform ? screen.querySelector(`details[data-platform="${activePlatform}"] > summary`)
+        : activeCache ? screen.querySelector(overviewCache + " > summary")
         : showDetails ? screen.querySelector(`.detail-toggle [data-value="${s.section}"]`) : heading;
       (next ?? fallback ?? heading).focus({ preventScroll: true });
     }
@@ -721,12 +766,12 @@ export function createMobileView({ screen, sheet, state: s, t, api, language, cl
       device.daily.flatMap(day => day.tools ?? [])));
     const latest = Math.max(0, ...scope.map(source => Date.parse(source.lastSync) || 0));
     const delayed = scope.some(source => source.stale || source.state === "waiting");
-    const count = compact(total.totalTokens, 2);
+    const count = shortNumber(total.totalTokens, 2);
     const status = s.offline || s.error ? t("离线", "Stale")
       : !latest ? t("待同步", "Waiting") : delayed ? t("延迟", "Lag") : "";
     const showTime = latest && (!status || (count.length < 8 && !dayChanged(s.report, latest)));
     const leader = (row, label) => el("div", "split widget-leader",
-      el("span", "", row?.name ?? label), el("b", "", compact(row?.totalTokens, 1)));
+      el("span", "", row?.name ?? label), el("b", "", shortNumber(row?.totalTokens, 1)));
     return el("div", "widget-sample",
       el("div", "split", el("strong", "", t("今日 ", "Today ") + count),
         el("small", "", [status, showTime && clock(latest)].filter(Boolean).join(" "))),
@@ -739,7 +784,7 @@ export function createMobileView({ screen, sheet, state: s, t, api, language, cl
     const content = el("div", "sheet-body");
     const titles = { devices: t("选择设备", "Choose device"), periods: t("时间范围", "Time range"),
       ranking: t("首页排行", "Rank by"),
-      widget: t("锁屏小组件", "Lock Screen widget"), menu: t("更多", "More") };
+      share: t("分享战报", "Share report"), widget: t("锁屏小组件", "Lock Screen widget"), menu: t("更多", "More") };
     let title = titles[key];
     if (key === "periods" || key === "ranking") {
       content.append(key === "periods" ? toggle("period", periodNames(), s.period)
@@ -762,6 +807,25 @@ export function createMobileView({ screen, sheet, state: s, t, api, language, cl
       if (agent.incomplete) content.append(modelNotice());
       for (const model of agent.models) content.append(control("model", model.id, "line-item split",
         el("span", "", model.name), el("strong", "", compact(model.totalTokens)), icon("right")));
+    } else if (key === "share") {
+      // Only pass display-ready public model names, never a report, device or session.
+      const models = new Map();
+      for (const row of data.groups.model) {
+        const name = widgetModelName(row.name);
+        if (name && row.totalTokens > 0) models.set(name, (models.get(name) ?? 0) + row.totalTokens);
+      }
+      const total = data.total.totalTokens;
+      const reportCount = n => tokenMillions(n) ??
+        (n >= 1_000_000 ? Number((n / 1_000_000).toFixed(2)) + " M" : compact(n));
+      const card = { date: s.report.today, period: periodName(), count: reportCount(total),
+        models: [...models].sort((a, b) => b[1] - a[1]).slice(0, 3)
+          .map(([name, n]) => ({ name, count: reportCount(n), share: fraction(n, total) })) };
+      content.textContent = t("正在生成…", "Creating report…");
+      import("./mobile-share.mjs").then(({ showReport }) => {
+        if (content.isConnected && sheet.open) return showReport({ card, content, sheet, t, el });
+      }).catch(() => {
+        content.textContent = t("生成失败，请重试。", "Couldn’t create the report. Try again.");
+      });
     } else if (key === "widget") {
       content.textContent = t("正在加载…", "Loading…");
       import("./widget-setup.mjs").then(({ setupWidget }) => {
@@ -782,16 +846,16 @@ export function createMobileView({ screen, sheet, state: s, t, api, language, cl
       heading.tabIndex = -1;
       heading.autofocus = true;
     }
-    const closeButton = preview ? named(control("close-sheet", null, "icon-button", icon("close")),
+    const closeButton = preview || key === "share" ? named(control("close-sheet", null, "icon-button", icon("close")),
       t("关闭", "Close")) : null;
-    sheet.replaceChildren(preview ? el("div", "split", heading, closeButton) : heading, content);
+    sheet.replaceChildren(closeButton ? el("div", "split", heading, closeButton) : heading, content);
     if (!sheet.open) {
       if (preview) {
         sheet.show();
         screen.inert = true;
       } else sheet.showModal();
     }
-    if (key === "widget") {
+    if (key === "widget" || key === "share") {
       heading.tabIndex = -1;
       heading.focus({ preventScroll: true });
     }

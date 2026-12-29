@@ -45,7 +45,7 @@ test("cache summary uses all billed input categories without depending on price 
   assert.doesNotMatch(full, /Cache writes|Uncached input|savings|cost without caching/i);
   assert.equal(renderCacheSummary({ ...cache, savedUSD: null, partial: true }, options), full);
   assert.match(renderCacheSummary({ ...cache, read: 4_724_001_543 }, options),
-    /Cache reads\s+<strong title="4,724,001,543 Token">4\.72B Token<\/strong>/);
+    /Cache reads\s+<strong title="4,724,001,543 Token">4,724 M Token<\/strong>/);
   assert.match(renderCacheSummary(undefined, { locale: "en", showUnavailable: true }), /No cache data available/);
 });
 

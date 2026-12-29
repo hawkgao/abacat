@@ -3,7 +3,7 @@
 const assert = require("node:assert/strict");
 const test = require("node:test");
 const { dailyUsage, hourLabels, rangeDays, shiftDate, sumUsage,
-  trendTickIndices, usageFormatters } = require("../dashboard/public/usage-math.mjs");
+  tokenMillions, trendTickIndices, usageFormatters } = require("../dashboard/public/usage-math.mjs");
 const { adjacentPeriod } = require("../dashboard/public/usage-days.mjs");
 
 test("report navigation keeps the span and restores presets at today's boundary", () => {
@@ -69,6 +69,19 @@ test("trend day ticks keep the endpoints and distribute labels across the range"
   assert.deepEqual(trendTickIndices(7), [0, 1, 2, 3, 4, 5, 6]);
   assert.deepEqual(trendTickIndices(30), [0, 5, 10, 15, 19, 24, 29]);
   assert.deepEqual(trendTickIndices(30, { limit: 3 }), [0, 15, 29]);
+});
+
+test("large token counts use millions in both languages without changing currency or requests", () => {
+  assert.equal(tokenMillions(10_000_000), null);
+  assert.equal(tokenMillions(10_000_001), "10 M");
+  assert.equal(tokenMillions(-12_500_000), "-12.5 M");
+  for (const language of ["en", "zh-CN"]) {
+    const { compactTokens, compact, cost } = usageFormatters(language);
+    assert.equal(compactTokens(1_200_000_000), "1,200 M");
+    assert.equal(compactTokens(12_520_000), "12.5 M");
+    assert.equal(compactTokens(9_999_999), compact(9_999_999));
+    assert.equal(cost(1_200_000_000, { axis: true }), "$" + compact(1_200_000_000));
+  }
 });
 
 test("trend numbers share localized compact counts and signed USD precision", () => {

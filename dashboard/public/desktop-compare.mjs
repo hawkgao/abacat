@@ -1,5 +1,5 @@
 import { createReportDates, reportHeading } from "./desktop-dates.mjs";
-import { usageFormatters } from "./usage-math.mjs";
+import { tokenMillions, usageFormatters } from "./usage-math.mjs";
 import { comparison, choices, csvCell, dateSpan, distribution, rank, totalOf } from "./compare-math.mjs";
 import { drawTrend, spark } from "./compare-charts.mjs";
 
@@ -160,7 +160,8 @@ export function createDesktopCompare(deps) {
   function amount(n, exact = false) {
     if (n == null) return "—";
     if (state.metric === "cost") return format.cost(n);
-    return exact ? formatExact.format(n) : format.compact(n);
+    const short = state.metric === "tokens" ? tokenMillions(n) : null;
+    return short ?? (exact ? formatExact.format(n) : format.compact(n));
   }
   function delta(n, pp = false) {
     if (n == null) return "—";
@@ -638,7 +639,7 @@ export function createDesktopCompare(deps) {
         unit,
         share,
         t,
-        format: share ? pct : state.metric === "cost" ? (v) => format.cost(v, { axis: true }) : format.compact,
+        format: share ? pct : state.metric === "cost" ? (v) => format.cost(v, { axis: true }) : (v) => amount(v),
         exact: share ? pct : (v) => amount(v, true),
       });
     } else {

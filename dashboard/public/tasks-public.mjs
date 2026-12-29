@@ -1,3 +1,5 @@
+import { tokenMillions } from "./token-format.mjs";
+
 export const TASK_CATEGORIES = [
   { id: 0, zh: "编码开发", en: "Coding", color: "#0b7057" },
   { id: 1, zh: "排障修复", en: "Debugging", color: "#4087c7" },
@@ -19,6 +21,7 @@ export function categoryName(id, locale) {
 const compactFormat = new Intl.NumberFormat("en", { notation: "compact", maximumSignificantDigits: 3 });
 const exactFormat = new Intl.NumberFormat("en-US");
 export const compactNumber = (value) => (Number.isFinite(value) ? compactFormat.format(value) : "—");
+export const compactTokens = value => tokenMillions(value) ?? compactNumber(value);
 export const exactNumber = (value) => (Number.isFinite(value) ? exactFormat.format(value) : "—");
 
 export function ringMarkup(rows, total, metric, options = {}) {
@@ -59,7 +62,7 @@ export function renderPublicSummary(container, data, { locale = "zh-CN" } = {}) 
   const center = document.createElement("div");
   center.className = "tasks-ring-center";
   const centerValue = document.createElement("strong");
-  centerValue.textContent = metric === "tokens" ? compactNumber(total) : exactNumber(total);
+  centerValue.textContent = metric === "tokens" ? compactTokens(total) : exactNumber(total);
   const centerLabel = document.createElement("span");
   centerLabel.textContent = metric === "tokens" ? t("Token 用量", "Tokens") : t("会话数", "Sessions");
   center.append(centerValue, centerLabel);
@@ -77,7 +80,7 @@ export function renderPublicSummary(container, data, { locale = "zh-CN" } = {}) 
     const sessions = document.createElement("span");
     sessions.textContent = `${exactNumber(row.sessions)} ${t("个会话", "sessions")}`;
     const tokens = document.createElement("strong");
-    tokens.textContent = tokenKnown ? compactNumber(row.tokens) : "—";
+    tokens.textContent = tokenKnown ? compactTokens(row.tokens) : "—";
     const share = document.createElement("em");
     share.style.setProperty("--color", row.color);
     share.style.setProperty("--v", `${total > 0 ? (100 * (row[metric] ?? 0)) / total : 0}%`);

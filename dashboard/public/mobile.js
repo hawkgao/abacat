@@ -151,7 +151,7 @@ function createMobileDashboard({ main, path, state, api, t, language, notify, is
 
   function action(key, value, control) {
     switch (key) {
-      case "devices": case "periods": case "ranking": case "agent": case "menu": case "widget":
+      case "devices": case "periods": case "ranking": case "agent": case "menu": case "widget": case "share":
         return view.openSheet(key, value);
       case "close-sheet": return closeSheet();
       case "refresh": return refresh(true);
@@ -213,6 +213,8 @@ function createMobileDashboard({ main, path, state, api, t, language, notify, is
         state.selected = null;
         state.tailExpanded = false;
         return render(true);
+      case "platform-sessions":
+        return openSessions({ entryPoint: value });
       case "sessions":
         return openSessions(value ? { [state.group]: value } : null);
       case "tail":

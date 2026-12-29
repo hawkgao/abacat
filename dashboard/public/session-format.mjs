@@ -1,3 +1,5 @@
+import { tokenMillions } from "./token-format.mjs";
+
 export const escape = value => String(value ?? "").replace(/[&<>"']/g, char =>
   ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[char]);
 export const local = locale => (zh, en) => locale === "zh-CN" ? zh : en;
@@ -33,7 +35,8 @@ export function formatters(locale, timezone) {
   return {
     whole: n => Number.isFinite(n) ? whole.format(n) : "—",
     decimal: n => Number.isFinite(n) ? seconds.format(n) : "—",
-    compact: n => Number.isFinite(n) ? compact.format(n) : "—",
+    tokens: n => Number.isFinite(n) ? tokenMillions(n) ?? whole.format(n) : "—",
+    compact: n => Number.isFinite(n) ? tokenMillions(n) ?? compact.format(n) : "—",
     money: n => !Number.isFinite(n) ? "—" : n !== 0 && Math.abs(n) < 0.01
       ? smallCurrency.format(n) : currency.format(n),
     date: displayDate({ ...date, ...clock }),
@@ -63,8 +66,8 @@ export function cacheHitRate(cache) {
 
 export function cacheDetails(cache, { f, t, id, open, showUnavailable }) {
   if (!cache && !showUnavailable) return "";
-  const tokens = value => Number.isFinite(value) ? f.whole(value) + " Token" : "—";
-  const exactRead = tokens(cache?.read);
+  const tokens = value => Number.isFinite(value) ? f.tokens(value) + " Token" : "—";
+  const exactRead = Number.isFinite(cache?.read) ? f.whole(cache.read) + " Token" : "—";
   const compactRead = Number.isFinite(cache?.read) ? f.compact(cache.read) + " Token" : "—";
   return `<details class="cache-summary"${id ? ` id="${escape(id)}"` : ""}${open ? " open" : ""}>
     <summary>

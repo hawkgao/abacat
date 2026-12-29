@@ -35,7 +35,7 @@ function deviceHours(source) {
     state: !hourly.length ? "waiting" : hourly.every(idleHour) ? "no_usage" : "ready" };
 }
 
-function groupByAgent(tools) {
+function groupById(tools) {
   const groups = new Map();
   for (const tool of tools) {
     if (!groups.has(tool.id)) groups.set(tool.id, []);
@@ -135,7 +135,7 @@ export function widgetLeaders(tools) {
   const empty = { topAgent: null, topModel: null };
   if (tools.some(tool => !Number.isSafeInteger(tool?.totalTokens) ||
       typeof tool.id !== "string" || !tool.id.trim())) return empty;
-  const agents = groupByAgent(tools);
+  const agents = groupById(tools);
   // Use exact sums across devices so signed ledger corrections cannot change the winner by input order.
   const [winner] = Array.from(agents, ([id, rows]) => ({ id, rows,
     totalTokens: rows.reduce((sum, row) => sum + BigInt(row.totalTokens), 0n),
@@ -148,6 +148,19 @@ export function widgetLeaders(tools) {
   const { models: [model], incomplete } = modelRanking(winner.rows, true);
   const topModel = !incomplete && model ? widgetLeader(widgetModelName(model.name), model.totalTokens) : null;
   return { topAgent, topModel };
+}
+
+function platformRanking(rows) {
+  const groups = groupById(rows.flatMap(row => row.platforms ?? []));
+  return Array.from(groups, ([id, entries]) => {
+    const models = new Map();
+    for (const part of entries) {
+      if (!models.has(part.model)) models.set(part.model, []);
+      models.get(part.model).push(part);
+    }
+    return { id, ...sumUsage(entries), models: Array.from(models, ([model, parts]) =>
+      ({ name: model ?? "", ...sumUsage(parts) })).sort(byTokens) };
+  });
 }
 
 export function mobileUsage(report, days, selected = "") {
@@ -177,7 +190,7 @@ export function mobileUsage(report, days, selected = "") {
   const breakdownUnavailable = hourly && rows.some(row =>
     !row.tools?.length && (row.totalTokens !== 0 || (row.costUSD ?? 0) !== 0));
   const tools = breakdownUnavailable ? [] : rows.flatMap(row => row.tools ?? []);
-  const byAgent = groupByAgent(tools);
+  const byAgent = groupById(tools);
   const totalForAgent = hourly ? sumHours : sumUsage;
   const agent = Array.from(byAgent, ([id, rows]) => ({
     id, name: rows[0].name, ...totalForAgent(rows), ...modelRanking(rows),
@@ -185,7 +198,8 @@ export function mobileUsage(report, days, selected = "") {
   const { models, incomplete } = modelRanking(tools);
   const comparable = !hourly && scope.every(source => !source.stale && source.state !== "waiting");
   return { total: sumUsage(measured), prior, comparable, devices, device, scope, incompleteModels: incomplete,
-    hourlyIncomplete, breakdownUnavailable, groups: { agent, model: models, device: measured.sort(byTokens) } };
+    hourlyIncomplete, breakdownUnavailable, platforms: platformRanking(rows),
+    groups: { agent, model: models, device: measured.sort(byTokens) } };
 }
 
 export function delta(current, prior, metric) {
