@@ -6,6 +6,7 @@ const os = require("node:os");
 const path = require("node:path");
 const { DatabaseSync } = require("node:sqlite");
 const test = require("node:test");
+const { snapshotPayload } = require("../lib/snapshot.js");
 const { query } = require("../lib/ledger-query.js");
 const { openLedger, sync } = require("../lib/ledger-store.js");
 const { readOrcaSessions, syncOrcaSessions } = require("../lib/orca.js");
@@ -73,7 +74,7 @@ test("ledger sync records exact local Orca membership without duplicating or cha
     [model]: { input_cost_per_token: 1e-6, output_cost_per_token: 2e-6 },
   }));
   fs.mkdirSync(path.join(env.CODEX_HOME, "sessions"), { recursive: true });
-  const timestamp = new Date().toISOString();
+  const timestamp = new Date(Date.now() - 4 * 86400000).toISOString();
   const projects = path.join(env.CLAUDE_CONFIG_DIR, "projects", "fixture");
   fs.mkdirSync(projects, { recursive: true });
   fs.writeFileSync(path.join(projects, id(3) + ".jsonl"), JSON.stringify({
@@ -91,14 +92,20 @@ test("ledger sync records exact local Orca membership without duplicating or cha
   assert.deepEqual(readOrcaSessions(ledger), new Map());
   const baseline = await sync(ledger);
   const beforeUsage = query(ledger).rows;
+  const upload = (previous) => snapshotPayload(ledger, previous,
+    report => Buffer.from(JSON.stringify(report)), 2, undefined, undefined, { compact: true });
+  const checkpoint = ({ report, checkpoint }) => ({
+    lastSync: report.lastSync, revision: report.revision, fullAt: Date.now(), checkpoint,
+  });
+  const first = checkpoint(upload({}));
   const codexKey = querySessions(ledger).report.rows.find((row) => row.source === "codex").sessionUsage[0].key;
   assert.equal(codexKey, sessionId(device, "codex", id(2)));
 
   const ag = link("antigravity", id(1), "acp");
-  const codex = link("codex", id(2), "codex-app-server");
+  const codex = { origin: "created", handle: { provider: "codex", threadId: id(2) } };
   populate(file, [
     record("antigravity", ag), record("antigravity", ag), record("codex", codex),
-    record("claude", link("claude", id(3), "claude-sdk")),
+    record("claude", { origin: "created", handle: { provider: "claude", sessionId: id(3), leafUuid: id(6) } }),
     record("claude", link("claude", id(2), "codex-app-server")),
     record("codex", link("codex", id(4), "codex-app-server"), { executionHostId: "local" }),
     record("antigravity", link("codex", id(5), "acp")),
@@ -128,6 +135,10 @@ test("ledger sync records exact local Orca membership without duplicating or cha
   const marked = querySessions(ledger).report.rows.flatMap(row =>
     row.sessionUsage.map(part => [row.source, part.entryPoint, part.totalTokens]));
   assert.deepEqual(marked.sort(), [["claude", "orca", 10], ["codex", "orca", 29]]);
+  const backfill = upload(first);
+  assert.equal(backfill.full, false);
+  assert.deepEqual(backfill.report.rows.flatMap(row => row.sessionUsage.map(part => part.entryPoint)), ["orca", "orca"]);
+  assert.deepEqual(upload(checkpoint(backfill)).report.rows, []);
   assert.deepEqual(fs.readFileSync(file), bytes);
   assert.deepEqual(fs.readdirSync(path.dirname(file)), [path.basename(file)]);
 
@@ -141,17 +152,53 @@ test("ledger sync records exact local Orca membership without duplicating or cha
   assert.deepEqual(readOrcaSessions(ledger), expected);
 });
 
+test("Orca reads only local creation handles from a large journal, including Kimi and legacy SDKs", t => {
+  const { ledger, file, device } = fixture(t);
+  const kimi = "session_" + id(3);
+  populate(file, [
+    record("codex", link("codex", id(1), "codex-app-server")),
+    record("claude", link("claude", id(2), "claude-sdk")),
+    record("kimi", link("kimi", kimi, "acp")),
+    record("kimi", link("kimi", "session_" + id(4), "ssh")),
+    record("kimi", link("kimi", id(5), "acp")),
+    record("kimi", link("kimi", "session_" + id(6), "acp", "resumed")),
+    record("codex", { origin: "created", handle: { provider: "claude", threadId: id(7) } }),
+    record("claude", { origin: "created", handle: { provider: "claude", leafUuid: id(8) } }),
+    record("codex", { origin: "imported", handle: { provider: "codex", threadId: id(9) } }),
+    record("codex", { origin: "created", handle: { provider: "codex", threadId: id(10) } },
+      { executionHostId: "remote" }),
+  ]);
+  // The journal can grow independently of the small session index.
+  fs.truncateSync(file, 80 * 1024 * 1024);
+  syncOrcaSessions(ledger);
+  assert.deepEqual(readOrcaSessions(ledger), new Map([
+    ["codex", new Set([sessionId(device, "codex", id(1))])],
+    ["claude", new Set([sessionId(device, "claude", id(2))])],
+    ["kimi", new Set([sessionId(device, "kimi", kimi)])],
+  ]));
+});
+
 test("Orca reads active WAL state and rejects symbolic links and untrusted file permissions", (t) => {
   const { ledger, file, home, device } = fixture(t);
   const sessions = [record("antigravity", link("antigravity", id(1), "acp"))];
   const writer = populate(file, sessions, true);
   try {
     const wal = fs.readFileSync(file + "-wal");
+    const walBytes = 72 * 1024 * 1024;
+    fs.truncateSync(file + "-wal", walBytes);
     syncOrcaSessions(ledger);
     assert.deepEqual(readOrcaSessions(ledger), new Map([
       ["antigravity", new Set([sessionId(device, "antigravity", id(1))])],
     ]));
-    assert.deepEqual(fs.readFileSync(file + "-wal"), wal);
+    assert.equal(fs.statSync(file + "-wal").size, walBytes);
+    const fd = fs.openSync(file + "-wal", "r");
+    try {
+      const header = Buffer.alloc(wal.length);
+      fs.readSync(fd, header);
+      assert.deepEqual(header, wal);
+    } finally {
+      fs.closeSync(fd);
+    }
   } finally {
     writer.close();
   }
@@ -179,7 +226,7 @@ test("Orca reads active WAL state and rejects symbolic links and untrusted file 
   assert.throws(() => syncOrcaSessions(ledger), /Invalid source path/);
 });
 
-test("Orca mapping degrades safely with views, oversized databases and unreadable sources", async (t) => {
+test("Orca mapping degrades safely with views and unreadable sources", async (t) => {
   const { ledger, file } = fixture(t);
   const db = new DatabaseSync(file);
   db.exec(`CREATE VIEW agent_session_records AS
@@ -187,8 +234,6 @@ test("Orca mapping degrades safely with views, oversized databases and unreadabl
   db.close();
   syncOrcaSessions(ledger);
   assert.deepEqual(readOrcaSessions(ledger), new Map());
-  fs.truncateSync(file, 65 * 1024 * 1024);
-  assert.throws(() => syncOrcaSessions(ledger), /session index is unavailable/);
   fs.writeFileSync(file, "invalid sqlite");
   const stderr = t.mock.method(console, "error", () => {});
   await sync(ledger);

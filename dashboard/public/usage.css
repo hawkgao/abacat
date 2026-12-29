@@ -302,6 +302,21 @@ circle.chart-token-line, .chart-token-point { fill: var(--metric-token); }
 .rank-more[open] .usage-chevron { transform: translateY(.1rem) rotate(-45deg); }
 .rank-more .rank-list { margin-top: .35rem; }
 .rank-value { margin-inline-start: auto; white-space: nowrap; color: var(--muted); font-variant-numeric: tabular-nums; text-align: end; }
+.platform-models { font-size: var(--font-caption); font-variant-numeric: tabular-nums; }
+.platform-models summary { color: var(--accent); font-weight: 600; }
+.platform-models .rank-value { white-space: normal; }
+.platform-models dl > div {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: .18rem .5rem;
+  padding-block: .5rem;
+  border-top: 1px solid var(--chart-grid);
+}
+.platform-models dt { font-weight: 600; overflow-wrap: anywhere; }
+.platform-models dd { color: var(--muted); }
+.platform-models dd:nth-child(even) { text-align: end; }
+.platform-models dd:last-child { color: var(--text); font-weight: 600; }
+.platform-models .partial { display: block; margin: 0; }
 .rank-bar {
   display: block;
   appearance: none;

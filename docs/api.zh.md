@@ -196,7 +196,7 @@ API 默认关闭。`--enable-external-api` 仅设置初始值。网页保存的�
 其他筛选和详情请求使用不带 `scope` 的起止日期。
 范围含首尾两天，最长 90 天。可按 `device`、`agent`、`model` 筛选。
 会话列表与详情沿用 `entryPoint` 表示创建会话的跨平台 Agent，目前支持 `"orca"`。
-电脑端按此字段在本地筛选。没有该字段的会话仍计入总量，跨平台面板只展示已匹配的用量。
+电脑端按此字段在本地筛选。没有该字段的会话仍计入总量，跨平台面板只展示已匹配的用量。模型明细按所选日期和可见设备汇总已匹配的 `sessionUsage` 分段，沿用分段的 `model`、`totalTokens`、`costUSD` 和 `costPartial`。
 `rolling=1` 选择截至当前小时的 24 个小时。列表返回 `sessions` 和 `partial`，
 不含隐藏设备。每项含不透明的 `id`、设备、Agent、模型、最后活动时间、
 请求数、Token、估算费用和缓存汇总。加 `id` 返回选中范围内的 `session`。

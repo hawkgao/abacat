@@ -34,7 +34,9 @@ recorded and estimated amounts are reported.
 ## Orca session matching on macOS
 
 Collection opens `~/Library/Application Support/orca/agent-session-domain.db` read-only to
-identify local Claude Code, Codex and Antigravity sessions created by Orca. The ledger retains only
+identify local Claude Code, Codex, Antigravity and Kimi sessions created by Orca.
+After an upgrade, the next sync matches existing usage against the creation records still
+available in Orca. No ledger rebuild is needed. The ledger retains only
 the agent type and an opaque session key for this association, even if Orca clears its history.
 
 Token, request and cost totals still come from the underlying agent logs. Each session

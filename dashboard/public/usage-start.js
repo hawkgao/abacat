@@ -37,6 +37,15 @@ export async function startDashboard(requests, appearance, { prepare, dateFilter
       preset: view.querySelector("[data-preset][aria-pressed=true]")?.dataset.preset };
   }
 
+  function rememberOpenDetails() {
+    const open = new Set([...view.querySelectorAll("details[open]")].map(entry => entry.dataset.modelKey || entry.id));
+    return () => {
+      for (const item of view.querySelectorAll("details")) {
+        if (open.has(item.dataset.modelKey || item.id) && !item.closest("[hidden]")) item.open = true;
+      }
+    };
+  }
+
   function activate({ fresh = false } = {}) {
     activation ??= (async () => {
       const hash = location.hash;
@@ -47,7 +56,7 @@ export async function startDashboard(requests, appearance, { prepare, dateFilter
         : hash === "#settings" ? "manage-entry.js"
         : interactiveRoute(hash) ? "shell.js" : "usage-app.js";
       const { startDashboard: startInteractive } = await import(new URL(file, import.meta.url));
-      const open = [...view.querySelectorAll("details[open]")].map((entry) => [entry.id, entry.dataset.modelKey]);
+      const restoreDetails = rememberOpenDetails();
       const focus = view.contains(document.activeElement) && controlPosition(document.activeElement);
       const buffered = panel && !interactiveRoute(location.hash) && !fresh && !pending
         ? new Map([[path, { data: panel }]]) : hash === location.hash ? early : undefined;
@@ -58,10 +67,7 @@ export async function startDashboard(requests, appearance, { prepare, dateFilter
         prepare, dateFilter, usageDevice, initialCache: cache, fromUsage: Boolean(panel),
         ...(location.hash === "#sessions" ? drillDown : undefined),
       });
-      for (const [id, model] of open) {
-        const item = id ? byId(id) : view.querySelector('details[data-model-key="' + CSS.escape(model ?? "") + '"]');
-        if (item && !item.closest("[hidden]")) item.open = true;
-      }
+      restoreDetails();
       if (focus && !view.hidden && document.activeElement === document.body) {
         focus()?.focus({ preventScroll: true });
       }
@@ -173,7 +179,9 @@ export async function startDashboard(requests, appearance, { prepare, dateFilter
       panel = result;
       usageDevice.value = panel.activeDevice ?? "";
       const cacheRoot = byId("usage-cache-analysis");
+      const restoreDetails = rememberOpenDetails();
       view.innerHTML = panel.markup;
+      restoreDetails();
       if (cacheRoot) byId("usage-cache-analysis").replaceWith(cacheRoot);
       view.hidden = false;
       link.setAttribute("aria-current", "page");

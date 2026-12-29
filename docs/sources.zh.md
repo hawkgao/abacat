@@ -29,7 +29,7 @@ Windows 和 Linux 上的客户端须使用受支持的日志格式和路径。ma
 
 ## Orca 会话识别（macOS）
 
-采集时自动只读查询 `~/Library/Application Support/orca/agent-session-domain.db`，匹配本机 Orca 创建的 Claude Code、Codex 和 Antigravity 会话。账本只新增 Agent 类型和匿名会话键。已识别的关联会保留，清理 Orca 历史不会抹掉这些关联。
+采集时自动只读查询 `~/Library/Application Support/orca/agent-session-domain.db`，匹配本机 Orca 创建的 Claude Code、Codex、Antigravity 和 Kimi 会话。升级后，下一次同步会根据仍可读取的 Orca 创建记录关联账本里的历史用量，无需重算。账本只新增 Agent 类型和匿名会话键。已识别的关联会保留，清理 Orca 历史不会抹掉这些关联。
 
 Token、请求和费用取自底层 Agent 日志，同一会话只计一次。在其他应用续聊时，会话仍归属创建它的平台。仅导入、远程运行或缺少原生会话 ID 的记录无法归入 Orca。没有底层用量日志时不会推算用量。
 

@@ -121,9 +121,9 @@ test("cross-platform agents only show matched tokens in the selected device and 
   const range = { from: "2026-12-09", to: date };
   const local = createLedger((db, device) => {
     insertFacts(db, [
-      { source: "codex", session: native, total: 15, day: 9 },
+      { source: "codex", session: native, total: 15, day: 9, cost: 0.25 },
       { source: "codex", session: native, total: 5, model: "beta" },
-      { source: "codex", session: "direct", total: 8 },
+      { source: "codex", session: "direct", total: 8, cost: 20 },
       { source: "antigravity", session: native, total: 2 },
     ]);
     db.exec("CREATE TABLE orca_sessions (source TEXT, session_key TEXT)");
@@ -149,6 +149,21 @@ test("cross-platform agents only show matched tokens in the selected device and 
   assert.doesNotMatch(all, /使用入口|其他或未识别|data-session-entry="other"/);
   assert.match(panel(usage), /<h2[^>]*>跨平台 Agent<\/h2>[\s\S]*?>Orca<\/h3>/);
   assert.match(panel(usage), /Codex<\/span><span class="rank-value">40 Token</);
+  assert.match(panel(usage), /模型明细.*?\$0\.50.*?已知部分/);
+  assert.match(panel(usage), /fixture<.*?75%.*?>30 Token<.*?\$0\.50/);
+  assert.match(panel(usage), /beta<.*?25%.*?>10 Token<.*?费用未知/);
+  assert.doesNotMatch(panel(usage), /\$20|\$40/);
+  assert.match(panel(usage, remote), /fixture<.*?>15 Token<.*?\$0\.25/);
+  assert.doesNotMatch(panel(readUsage({ ...options, from: date })), /fixture|\$0\.25/);
+  const partial = structuredClone(incoming);
+  const session = partial[0].rows.flatMap(row => row.sessionUsage).find(row => row.entryPoint && row.model === "fixture");
+  session.costUSD = null;
+  session.costPartial = true;
+  const priced = panel(readUsage({ ...options, incoming: partial }));
+  assert.match(priced, /fixture<.*?>30 Token<.*?\$0\.25.*?已知部分/);
+  session.model = null;
+  assert.match(panel(readUsage({ ...options, incoming: partial }), remote), /未知模型<.*?>15 Token<.*?费用未知/);
+  assert.doesNotMatch(panel(readUsage({ ...options, prefs: { [remote]: { hidden: true } } })), /30 Token|\$0\.50/);
   assert.doesNotMatch(panel(usage), /Antigravity|合计/);
   assert.match(panel(usage, remote), /Codex<\/span><span class="rank-value">20 Token</);
   assert.match(panel(readUsage({ ...options, prefs: { [remote]: { hidden: true } } })),
@@ -156,7 +171,7 @@ test("cross-platform agents only show matched tokens in the selected device and 
   assert.match(panel(readUsage({ ...options, from: date }), local), /Codex<\/span><span class="rank-value">5 Token</);
   assert.match(panel(readUsage({ date, incoming, panel: true }), remote), /Codex<\/span><span class="rank-value">5 Token</);
   for (const flags of [{ panel: false }, { external: true }]) {
-    assert.doesNotMatch(JSON.stringify(readUsage({ ...options, ...flags })), /platformTokens|entryPoint/);
+    assert.doesNotMatch(JSON.stringify(readUsage({ ...options, ...flags })), /platformTokens|platformModels|entryPoint/);
   }
   const platform = { sessionEntry: "platform", sessionPlatform: "orca" };
   const filters = desktopSessionFilters({ ...range, activeDevice: remote }, { ...platform, sessionId: "codex" });
@@ -175,6 +190,7 @@ test("cross-platform agents only show matched tokens in the selected device and 
   mixed[0].rows.find(row => row.source === "antigravity").sessionUsage[0].entryPoint = "orca";
   const markup = panel(readUsage({ ...options, incoming: mixed }), remote);
   assert.match(markup, /Orca<\/span><span class="rank-value">22 Token</);
+  assert.match(markup, /fixture<.*?>17 Token<.*?已知部分/);
   assert.match(markup, /Antigravity<\/span><span class="rank-value">2 Token</);
   assert.deepEqual(desktopSessionFilters(range, { ...platform, sessionId: "" }),
     { ...range, entryPoint: "orca" });

@@ -133,7 +133,7 @@ async function checkReportDates(browser, endpoint) {
   }
 }
 
-async function checkOrcaSessions(browser, endpoint) {
+async function checkOrcaSessions(browser, endpoint, output) {
   const context = await contextFor(browser, endpoint, { serviceWorkers: "block" });
   try {
     const page = await context.newPage();
@@ -144,6 +144,25 @@ async function checkOrcaSessions(browser, endpoint) {
     assert.equal(await panel.locator("h2").innerText(), "Cross-platform agents");
     assert.equal(await panel.locator("h3").innerText(), "Orca");
     assert.equal(await panel.locator(".rank-item").count(), 1);
+    const summary = panel.locator("details summary");
+    const models = panel.locator("details dl");
+    assert.match(await summary.innerText(), /Model breakdown.*\$/s);
+    assert.equal(await models.isVisible(), false);
+    await summary.click();
+    assert.match(await models.innerText(), /GPT-5.4 mini.*100%.*Token.*\$/s);
+    for (const [language, width] of [["zh-CN", 1280], ["en", 2560]]) {
+      await page.setViewportSize({ width, height: width === 1280 ? 900 : 1440 });
+      await page.locator("#appearance summary").click();
+      await page.locator("#language").selectOption(language);
+      await page.locator("#language").press("Escape");
+      await summary.filter({ hasText: language === "en" ? "Model breakdown" : "模型明细" }).waitFor();
+      assert.ok(await models.isVisible());
+      await checkLayout(page, "Orca models at " + width);
+      assert.ok(await panel.evaluate(el => el.scrollWidth <= el.clientWidth));
+      if (output) await panel.screenshot({ path: path.join(output, "orca-" + width + ".png") });
+    }
+    await summary.press("Enter");
+    assert.equal(await models.isVisible(), false);
     assert.doesNotMatch(await page.locator("#usage-breakdown").innerText(), /Entry points|Other or unknown/);
     await panel.locator('[data-session-platform="orca"][data-session-id="codex"]').click();
     await page.locator("#sessions .session-row .session-entry-badge").first().waitFor();
@@ -1422,7 +1441,7 @@ async function runDemo({ output, og, readme } = {}) {
     await checkYearReview(browser);
     await withFixture(project, { demo: true }, async endpoint => {
       await checkStartup(browser, endpoint);
-      await checkOrcaSessions(browser, endpoint);
+      await checkOrcaSessions(browser, endpoint, output);
       await checkLinkedDesktopDates(browser, endpoint);
       await checkUsageComparison(browser, endpoint, output);
       await checkReportDates(browser, endpoint);

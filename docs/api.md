@@ -229,7 +229,9 @@ For other filters and session details, use explicit dates without `scope`.
 Session list items and details use the optional `entryPoint` field to identify the
 platform that created a session. Currently the only supported value is `"orca"`.
 The desktop view filters on this field locally. Sessions without it count toward
-the overall totals and stay out of the cross-platform panel.
+the overall totals and stay out of the cross-platform panel. Model breakdowns aggregate
+`totalTokens`, `costUSD` and `costPartial` by `model` across matching `sessionUsage` segments
+for the selected dates and visible devices.
 Both days count toward the 90-day limit. Optional filters are `device`, `agent` and `model`.
 Use `rolling=1` for the 24 hours ending with the current hour. The response includes
 `sessions` and `partial`, excluding hidden devices. Rows contain an opaque `id`, device,

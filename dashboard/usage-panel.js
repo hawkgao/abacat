@@ -240,7 +240,28 @@ function tokenRank(items, format, kind, maximum) {
   }).join("");
 }
 
-function platformGroups(platforms, { t, exact }, language) {
+function platformModels(platform, { t, exact, withCost, costLabel }, language) {
+  const rows = [...platform.models].map(([model, parts]) => ({
+    name: model ?? t("未知模型", "Unknown model"), ...sumUsage(parts),
+  })).sort((a, b) => b.totalTokens - a.totalTokens || a.name.localeCompare(b.name, language));
+  if (!rows.length) return "";
+  const total = sumUsage(rows);
+  const percent = new Intl.NumberFormat(language, { style: "percent", maximumFractionDigits: 1 });
+  const amount = row => costLabel(row.costUSD) ?? withCost(row.costUSD, row.costPartial);
+  const items = rows.map(row => {
+    const ratio = row.totalTokens / total.totalTokens;
+    const share = total.totalTokens <= 0 ? dash : ratio > 0 && ratio < 0.001 ? "&lt;0.1%" : percent.format(ratio);
+    return `<div><dt>${escapeHTML(row.name)}</dt><dd>${share}</dd>` +
+      `<dd>${exact(row.totalTokens)} Token</dd><dd>${amount(row)}</dd></div>`;
+  }).join("");
+  return `<details class="rank-more platform-models" id="platform-models-${escapeHTML(platform.id)}">` +
+    `<summary><span>${t("模型明细", "Model breakdown")} (${exact(rows.length)})</span>` +
+    `<span class="rank-value">${amount(total)}</span><span class="usage-chevron" aria-hidden="true"></span></summary>` +
+    `<dl>${items}</dl></details>`;
+}
+
+function platformGroups(platforms, format, language) {
+  const { t, exact } = format;
   const byName = (a, b) => a.name.localeCompare(b.name, language, { numeric: true, sensitivity: "base" });
   return [...platforms.values()].sort(byName).map(platform => {
     const agents = [...platform.agents.values()].filter(agent => agent.totalTokens !== 0)
@@ -257,7 +278,7 @@ function platformGroups(platforms, { t, exact }, language) {
     const heading = agents.length === 1 ? escapeHTML(platform.name)
       : button("", platform.name, agents.reduce((sum, agent) => sum + agent.totalTokens, 0));
     const rows = agents.map(agent => `<li>${button(agent.id, agent.name, agent.totalTokens)}</li>`).join("");
-    return `<div class="platform-group"><h3>${heading}</h3><ul class="rank-list">${rows}</ul></div>`;
+    return `<div class="platform-group"><h3>${heading}</h3><ul class="rank-list">${rows}</ul>${platformModels(platform, format, language)}</div>`;
   }).join("");
 }
 
@@ -316,9 +337,13 @@ function renderUsagePanel(result, { language = "en", device = "", preset = "", r
     tools.set(tool.id, { ...tool, totalTokens: (previous?.totalTokens ?? 0) + tool.totalTokens });
     for (const [id, count] of Object.entries(tool.platformTokens ?? {})) {
       const name = platformNames.get(id);
-      if (!name || !count) continue;
-      if (!platforms.has(id)) platforms.set(id, { id, name, agents: new Map() });
-      const { agents } = platforms.get(id);
+      if (!name) continue;
+      if (!platforms.has(id)) platforms.set(id, { id, name, agents: new Map(), models: new Map() });
+      const { agents, models } = platforms.get(id);
+      for (const [model, usage] of tool.platformModels?.get(id) ?? []) {
+        if (!models.has(model)) models.set(model, []);
+        models.get(model).push(usage);
+      }
       const totalTokens = (agents.get(tool.id)?.totalTokens ?? 0) + count;
       agents.set(tool.id, { id: tool.id, name: tool.name, totalTokens });
     }

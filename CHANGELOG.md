@@ -2,6 +2,11 @@
 
 [简体中文](docs/CHANGELOG.zh.md)
 
+## 1.4.0 - 2026-12-29
+
+- Match Orca sessions from current Codex, Claude Code and Kimi clients, including large Orca databases. The next sync also links historical usage where creation records remain.
+- Expand Model breakdown under Orca on the desktop Usage page to see tokens, share and estimated cost per model.
+
 ## 1.3.3 - 2026-12-29
 
 - Omit dashboard-only hosts from device lists after the first remote report. Waiting for the first collection no longer exposes the host name.

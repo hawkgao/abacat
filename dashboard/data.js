@@ -323,10 +323,17 @@ function rowCache(row) {
 
 function addPlatformUsage(tool, row) {
   if (!Array.isArray(row.sessionUsage)) return;
-  for (const { entryPoint, totalTokens } of row.sessionUsage) {
+  for (const { entryPoint, totalTokens, model, costUSD, costPartial } of row.sessionUsage) {
     if (!platformCollectors.has(entryPoint) || !Number.isSafeInteger(totalTokens)) continue;
     const tokens = tool.platformTokens ??= Object.create(null);
     tokens[entryPoint] = (tokens[entryPoint] ?? 0) + totalTokens;
+    // A daily model total also includes sessions launched outside this platform.
+    const platforms = tool.platformModels ??= new Map();
+    if (!platforms.has(entryPoint)) platforms.set(entryPoint, new Map());
+    const models = platforms.get(entryPoint);
+    const name = validReportModel(model) ? model : null;
+    if (!models.has(name)) models.set(name, { ...emptyUsage });
+    addUsage(models.get(name), { totalTokens, costUSD, costPartial });
   }
 }
 

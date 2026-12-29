@@ -82,6 +82,9 @@ others follow. Reloading or opening a new tab starts on **Last 7 days**. Each pa
 its own device, agent and model filters.
 
 On desktop, **Usage → Cross-platform agents** groups token counts by platform.
+Expand **Model breakdown** under **Orca** to see tokens, share of Orca tokens and estimated USD
+per model. Each request counts toward its own model, even in a mixed session. Missing prices
+show as **Unknown cost** or **Known costs only** when some requests have a price.
 Select **Codex** under **Orca** to see Codex sessions created by Orca. Choose
 **All platforms** in **Sessions** to clear the platform filter. Only agents with
 matching usage appear. The panel stays hidden when none match the selected dates
