@@ -19,6 +19,7 @@ and widget access.
 
 Usage rankings, cache analysis and the comparison ring show all groups when there are five or fewer,
 regardless of share. Longer lists show the top four and group the rest under **Other**. Select **Other** for details.
+On Usage, expanded rankings list all entries in order. Select **Collapse** below the last row to restore the summary.
 
 ## Usage comparison
 
@@ -97,7 +98,8 @@ sessions for the selected device and period.
 
 On desktop, **Usage → Cross-platform agents** groups token counts by platform.
 Expand **Model breakdown** under **Orca** to see tokens, share of Orca tokens and estimated USD
-per model. Each request counts toward its own model, even in a mixed session. Missing prices
+per model. The total cost and **Collapse** appear below the list.
+Each request counts toward its own model, even in a mixed session. Missing prices
 show as **Unknown cost** or **Known costs only** when some requests have a price.
 Select **Codex** under **Orca** to see Codex sessions created by Orca. Choose
 **All platforms** in **Sessions** to clear the platform filter. Only agents with

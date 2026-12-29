@@ -2,6 +2,10 @@
 
 [简体中文](docs/CHANGELOG.zh.md)
 
+## 1.6.1 - 2026-12-29
+
+- Keep expanded usage rankings continuous, move Collapse below the list and show the Orca cost total in the footer.
+
 ## 1.6.0 - 2026-12-29
 
 - Group equivalent price keys, compare conflicting quotes and review matches across visible devices. Fill missing Kimi K3.2 Flash and Antigravity Claude 5.5 Medium estimates.

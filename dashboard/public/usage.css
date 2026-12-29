@@ -125,7 +125,8 @@
   transform: rotate(45deg);
 }
 
-.rank-item:hover > :first-child, .rank-more summary:hover > :first-child { text-decoration: underline; }
+.rank-item:hover > :first-child, .rank-more:not([open]) > summary:hover > :first-child,
+.rank-more[open] > summary:hover .rank-collapse { text-decoration: underline; }
 
 .usage-timeline {
   grid-area: timeline;
@@ -294,16 +295,31 @@ circle.chart-token-line, .chart-token-point { fill: var(--metric-token); }
 .platform-group .rank-item { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; }
 .rank-item { min-height: 1.75rem; padding: 0; font-size: var(--font-body); }
 .rank-item > span:first-child { min-width: 0; overflow-wrap: anywhere; font-weight: 580; }
-.rank-more { margin-top: .7rem; border-top: 1px solid var(--line); }
-.rank-more summary { min-height: 2.2rem; cursor: pointer; list-style: none; }
-.rank-more summary::-webkit-details-marker { display: none; }
-.rank-more .usage-chevron { transform: translateY(-.1rem) rotate(135deg); }
-.rank-more[open] .usage-chevron { transform: translateY(.1rem) rotate(-45deg); }
-.rank-more .rank-list { margin-top: .35rem; }
+.rank-more { margin-top: .75rem; }
+.rank-more > summary { min-height: 2.2rem; border-top: 1px solid var(--line); cursor: pointer; list-style: none; }
+.rank-more > summary::-webkit-details-marker { display: none; }
+.rank-more > summary > .usage-chevron { transform: translateY(-.1rem) rotate(135deg); }
+.rank-more:not([open]) :is(.rank-collapse, .rank-total),
+.rank-more[open] > summary > :first-child,
+.rank-more[open]:not(.platform-models) > summary > .rank-value { display: none; }
+.rank-more[open] { display: flex; flex-direction: column; }
+.rank-more[open] > summary {
+  order: 1;
+  align-items: center;
+  margin-top: .75rem;
+  justify-content: flex-end;
+  color: var(--accent);
+  font-size: var(--font-caption);
+  font-weight: 600;
+}
+.rank-more[open] > summary > .usage-chevron { transform: translateY(.1rem) rotate(-45deg); }
+.rank-more[open] > .rank-list { margin-top: 0; }
 .rank-value { margin-inline-start: auto; white-space: nowrap; color: var(--muted); font-variant-numeric: tabular-nums; text-align: end; }
 .platform-models { font-size: var(--font-caption); font-variant-numeric: tabular-nums; }
 .platform-models summary { color: var(--accent); font-weight: 600; }
 .platform-models .rank-value { white-space: normal; }
+.platform-models[open] .rank-value { margin-inline: 0 auto; text-align: start; }
+.platform-models[open] > summary { margin-top: 0; }
 .platform-models dl > div {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;

@@ -165,7 +165,9 @@ test("cross-platform agents only show matched tokens in the selected device and 
   session.model = null;
   assert.match(panel(readUsage({ ...options, incoming: partial }), remote), /未知模型<.*?>15 Token<.*?费用未知/);
   assert.doesNotMatch(panel(readUsage({ ...options, prefs: { [remote]: { hidden: true } } })), /30 Token|\$0\.50/);
-  assert.doesNotMatch(panel(usage), /Antigravity|合计/);
+  assert.doesNotMatch(panel(usage), /Antigravity/);
+  assert.doesNotMatch(panel(usage).split("<details")[0], /合计/, "A single agent needs no extra subtotal");
+  assert.match(panel(usage), /<summary>.*?合计.*?\$0\.50.*?已知部分.*?收起.*?<\/summary>/);
   assert.match(panel(usage, remote), /Codex<\/span><span class="rank-value">20 Token</);
   assert.match(panel(readUsage({ ...options, prefs: { [remote]: { hidden: true } } })),
     /Codex<\/span><span class="rank-value">20 Token</);

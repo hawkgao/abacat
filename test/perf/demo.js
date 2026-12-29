@@ -134,6 +134,67 @@ async function checkReportDates(browser, endpoint) {
   }
 }
 
+async function checkRankFooters(browser, endpoint, output) {
+  const { renderUsagePanel } = require("../../dashboard/usage-panel.js");
+  const context = await contextFor(browser, endpoint, { serviceWorkers: "block" });
+  try {
+    const page = await context.newPage();
+    page.setDefaultTimeout(6000);
+    const date = "2026-12-20";
+    const sources = Array.from({ length: 7 }, (_, i) => {
+      const usage = { totalTokens: 80_000_000 - i * 10_000_000, costUSD: 1, costPartial: false };
+      const name = ["Codex", "Antigravity", "Claude Code", "DSH", "Kimi Work", "ZCode", "OpenCode"][i];
+      const model = "example-model-" + i;
+      const tool = { id: "agent-" + i, name, ...usage, modelTokens: { [model]: usage.totalTokens },
+        platformTokens: { orca: usage.totalTokens }, platformModels: new Map([["orca", new Map([[model, usage]])]]) };
+      return { id: "device-" + i, name: "Device " + i, state: "ready", ...usage, tools: [tool], daily: [{ date, ...usage }] };
+    });
+    await page.route("**/api/v1/usage?format=panel*", route => {
+      const language = new URL(route.request().url()).searchParams.get("lang");
+      return route.fulfill({ json: renderUsagePanel({ from: date, to: date, today: date, timezone: "UTC", sources }, { language }) });
+    });
+    await page.goto(endpoint.base + "#usage");
+    const ranks = page.locator("#usage-breakdown");
+    await ranks.locator("#model-rank-more summary").waitFor();
+    for (const summary of await ranks.locator(".rank-more summary").all()) await summary.click();
+    for (const width of [1280, 2560, 390]) {
+      await page.setViewportSize({ width, height: width === 2560 ? 1440 : 900 });
+      await checkLayout(page, "Expanded rankings at " + width);
+      if (output) await ranks.screenshot({ path: path.join(output, "ranks-" + width + ".png") });
+      const details = ranks.locator(".rank-more[open]");
+      assert.equal(await details.count(), 4);
+      for (const detail of await details.all()) {
+        const summary = detail.locator("summary");
+        const rows = detail.locator("ul, dl");
+        const box = await rows.boundingBox();
+        assert.ok((await summary.boundingBox()).y >= box.y + box.height - 1, "Collapse follows the last row");
+        assert.match(await summary.innerText(), /Collapse/);
+        if (await detail.locator("dl").count()) {
+          assert.match(await summary.innerText(), /\$7\.00/);
+        } else {
+          assert.equal((await summary.innerText()).trim(), "Collapse");
+          const { arrows, gap } = await detail.evaluate(el => {
+            const items = [...el.parentElement.querySelectorAll("li")];
+            const arrows = items.map(item => getComputedStyle(item.querySelector(".usage-chevron")).transform);
+            const bounds = items.map(item => item.getBoundingClientRect());
+            return { arrows, gap: (bounds[4].top - bounds[3].bottom) - (bounds[3].top - bounds[2].bottom) };
+          });
+          assert.ok(Math.abs(gap) < 1, "No extra gap between the fourth and fifth entries");
+          assert.equal(arrows.length, 7);
+          assert.equal(new Set(arrows).size, 1, "Expanded session links still point right");
+        }
+      }
+    }
+    await ranks.locator("#model-rank-summary").press("Space");
+    await ranks.locator("#model-rank-rest").waitFor({ state: "hidden" });
+    assert.match(await ranks.locator("#model-rank-summary").innerText(), /Other \(3\)/);
+    await ranks.locator("#tool-rank-rest button").first().click();
+    await page.locator("#sessions").waitFor();
+  } finally {
+    await context.close();
+  }
+}
+
 async function checkOrcaSessions(browser, endpoint, output) {
   const context = await contextFor(browser, endpoint, { serviceWorkers: "block" });
   try {
@@ -156,7 +217,8 @@ async function checkOrcaSessions(browser, endpoint, output) {
       await page.locator("#appearance summary").click();
       await page.locator("#language").selectOption(language);
       await page.locator("#language").press("Escape");
-      await summary.filter({ hasText: language === "en" ? "Model breakdown" : "模型明细" }).waitFor();
+      await summary.getByText(language === "en" ? "Collapse" : "收起", { exact: true }).waitFor();
+      assert.match(await summary.innerText(), /\$/);
       assert.ok(await models.isVisible());
       await checkLayout(page, "Orca models at " + width);
       assert.ok(await panel.evaluate(el => el.scrollWidth <= el.clientWidth));
@@ -1556,6 +1618,7 @@ async function runDemo({ output, og, readme } = {}) {
     await checkYearReview(browser);
     await withFixture(project, { demo: true }, async endpoint => {
       await checkStartup(browser, endpoint);
+      await checkRankFooters(browser, endpoint, output);
       await checkOrcaSessions(browser, endpoint, output);
       await checkMobileOrca(browser, endpoint, output);
       await checkLinkedDesktopDates(browser, endpoint);

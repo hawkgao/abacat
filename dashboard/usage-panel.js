@@ -243,6 +243,10 @@ function tokenRank(items, format, kind, maximum) {
   }).join("");
 }
 
+function rankToggle(t) {
+  return `<span class="rank-collapse">${t("收起", "Collapse")}</span><span class="usage-chevron" aria-hidden="true"></span>`;
+}
+
 function platformModels(platform, { t, exact, tokens, withCost, costLabel }, language) {
   const rows = [...platform.models].map(([model, parts]) => ({
     name: model ?? t("未知模型", "Unknown model"), ...sumUsage(parts),
@@ -259,7 +263,7 @@ function platformModels(platform, { t, exact, tokens, withCost, costLabel }, lan
   }).join("");
   return `<details class="rank-more platform-models" id="platform-models-${escapeHTML(platform.id)}">` +
     `<summary><span>${t("模型明细", "Model breakdown")} (${exact(rows.length)})</span>` +
-    `<span class="rank-value">${amount(total)}</span><span class="usage-chevron" aria-hidden="true"></span></summary>` +
+    `<span class="rank-value"><span class="rank-total">${t("合计", "Total")} </span>${amount(total)}</span>${rankToggle(t)}</summary>` +
     `<dl>${items}</dl></details>`;
 }
 
@@ -296,7 +300,7 @@ function rankPanel(id, items, format, kind, tokens) {
     [id + "-more"]: { attrs: { hidden: !remainder.length } },
     [id + "-summary"]: { content: `<span>${escapeHTML(label)}</span>` +
       `<span class="rank-value" title="${escapeHTML(format.exact(total))}">${escapeHTML(format.compact(total))}</span>` +
-      '<span class="usage-chevron" aria-hidden="true"></span>' },
+      rankToggle(format.t) },
     [id + "-rest"]: { content: tokenRank(remainder, format, kind, maximum) },
   };
 }
