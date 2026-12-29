@@ -553,7 +553,7 @@ test("model prices round-trip through the dashboard, XDG cache and operator CLI"
   assert.deepEqual(linked.rates, changed.rates);
   const reviewed = await expectJSON(await request(base, prices + "?review=all&q=fixture-alias", { cookie }), 200);
   assert.equal(reviewed.items[0].aliasOf, model);
-  assert.deepEqual(reviewed.review, { detected: 0, pending: 0 });
+  assert.deepEqual(reviewed.review, { detected: 0, pending: 0, conflicts: 0, matches: 0 });
   assert.equal(fs.existsSync(f.env.AIUSAGE_LEDGER_DB), false);
 });
 

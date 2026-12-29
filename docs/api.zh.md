@@ -58,8 +58,10 @@ node report.js daily --json
 
 以下接口需要管理员会话，写入还需同源。外部只读 API 不提供账本中的待定价清单。
 
-- `GET /api/v1/prices?review=all` 返回可搜索、分页的价表及本机账本中缺价的模型。
-  `review=pending` 只返回待定价项。`review` 对象中的 `detected` 和 `pending` 为筛选前的数量。
+- `GET /api/v1/prices?review=all` 包含可见设备用过的模型。用 `pending`、`conflicts` 或 `matches` 筛选待处理、冲突或自动匹配的报价组。
+  `review` 返回搜索前的模型数和各组数量。搜索可用 `matches` 中的原名。
+  确认冲突时向 `PUT /api/v1/prices/<模型>` 提交 `{"keepKey":"<选定名称>","version":"<版本>"}`，
+  使用 `choices[].model` 的原始拼写和当前 `version`，报价变化返回 409。
 - `GET /api/v1/prices/targets?model=<模型>&q=<关键词>` 返回可关联的本地和内置价格。
 - `PUT /api/v1/prices/<模型>` 接受 `{"aliasOf":"<目标模型>"}` 或手工费率，二者互斥。
   手工保存输入、输出价可替换关联。关联项的 `aliasOf` 标识所用价格的来源。

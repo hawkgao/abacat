@@ -645,3 +645,53 @@ test("Spark uses the configured Codex estimate while retaining its original mode
   assert.equal(prices()[model].estimated_model, "gpt-5.3-codex");
   assert.equal(fetches(), 1);
 });
+
+test("verified response IDs use the scoped price offline and never strip arbitrary variants", (t) => {
+  const { pricingTable, resolvePriceKey } = require("../lib/ledger-calc.js");
+  const seed = require("../lib/pricing-cache.json");
+  const table = pricingTable(seed);
+  assert.equal(resolvePriceKey(table, "claude-opus-5-5-medium", "antigravity"), "antigravity/claude-opus-5-5-high");
+  assert.equal(resolvePriceKey(table, "claude-sonnet-5-5-medium", "antigravity"), "antigravity/claude-sonnet-5-5-high");
+  assert.equal(resolvePriceKey(table, "claude-opus-5-5-medium", "other"), null);
+  assert.equal(resolvePriceKey(table, "claude-opus-5-5-low", "antigravity"), null);
+  assert.equal(resolvePriceKey(table, "other/k3.2-flash"), null);
+  assert.equal(resolvePriceKey(table, "kimi-code/k3.2-flash"), "kimi-k3.2-flash");
+  const { prices, fetches, refreshResult } = fixture(t, { "kimi-code/k3.2-flash": null });
+  const result = refreshResult({ models: ["kimi-code/k3.2-flash"] });
+  assert.equal(fetches(), 0);
+  assert.equal(result.added, 1);
+  assert.equal(prices()["kimi-k3.2-flash"].cache_read_input_token_cost, 6e-9);
+  assert.equal(refreshResult({ models: ["kimi-code/k3.2-flash"] }).changed, false);
+});
+
+test("refresh never chooses between conflicting spellings or breaks same-price spellings", (t) => {
+  const original = { "TEST": rate(1), test: rate(2), OTHER: rate(3), other: rate(3) };
+  const { prices, refreshResult } = fixture(t, original, { test: rate(10), other: rate(20) });
+  const result = refreshResult({ models: ["TEST", "OTHER"], manualRefresh: true });
+  assert.deepEqual(result.unmatched, ["test"]);
+  assert.deepEqual(prices(), { ...original, other: rate(20), OTHER: rate(20) });
+});
+
+test("a previous ledger upgrades once, filling only missing Medium estimates without reimport", (t) => {
+  const model = "claude-sonnet-5-5-medium";
+  const key = "antigravity/claude-sonnet-5-5-high";
+  const { home, ledgerSync, ledger, dashboard } = fixture(t, { [key]: require("../lib/pricing-cache.json")[key] });
+  const file = antigravityLog(home, model);
+  ledgerSync();
+  fs.unlinkSync(file);
+  dashboard(`
+    const db = store.openLedger(true);
+    db.exec("UPDATE revisions SET rule='f6842b90ce497e880ca6a1990eb566ae61c1d44e22f62ad7acede6c95cf3b9da'");
+    db.exec("UPDATE facts SET payload=json_set(payload,'$.cost',null) WHERE source='antigravity'");
+    db.close();`);
+  const report = () => ledger("report", "daily", "--source", "antigravity").rows[0];
+  assert.equal(report().unknownPriceRequests, 1);
+  const pass = JSON.parse(ledgerSync());
+  assert.equal(pass.rulesPending, false);
+  assert.equal(pass.changed, 1);
+  const after = report();
+  assert.deepEqual([after.requests, after.totalTokens, after.unknownPriceRequests], [1, 112, 0]);
+  assert.ok(Math.abs(after.costUSD - (10 * 2 + 90 * 0.1 + 12 * 10) / 1e6) < 1e-12);
+  assert.equal(JSON.parse(ledgerSync()).revision, pass.revision);
+  assert.deepEqual(report(), after);
+});

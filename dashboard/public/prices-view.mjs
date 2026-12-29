@@ -20,7 +20,8 @@ export function createPricesView(deps) {
   const pricesView = byId("prices");
   const priceSearch = byId("price-search");
   const filter = byId("price-filter");
-  let pendingOnly = false;
+  const filters = { all: byId("price-all"), pending: filter, conflicts: byId("price-conflicts"), matches: byId("price-matches") };
+  let active = "all";
   let pricesRequest;
   let priceOffset = 0;
   let priceSearchTimer;
@@ -55,7 +56,7 @@ export function createPricesView(deps) {
     const query = new URLSearchParams({ q, limit: String(pageSize), offset: String(offset) });
     const version = refreshVersion;
     if (includeRefresh) query.set("includeRefresh", "1");
-    query.set("review", pendingOnly ? "pending" : "all");
+    query.set("review", active);
     try {
       const { items, total, refresh, review } = await api(`/prices?${query}`, { signal: request.signal });
       if (request.signal.aborted) return;
@@ -83,14 +84,21 @@ export function createPricesView(deps) {
 
   function renderPrices(items, total, offset, query, review) {
     displayed = [items, total, offset, query, review];
-    filter.hidden = !review.pending && !pendingOnly;
-    filter.setAttribute("aria-pressed", String(pendingOnly));
-    filter.textContent = pendingOnly ? t("查看全部", "Show all") : t(`待定价 ${review.pending}`, `Needs pricing (${review.pending})`);
-    byId("price-detected").textContent = t(`本机账本记录了 ${review.detected} 个模型`, `Models in local ledger · ${review.detected}`);
-    byId("price-rows").replaceChildren(...items.map(renderPrice));
+    for (const [name, control] of Object.entries(filters)) {
+      control.hidden = name !== "all" && !review[name] && active !== name;
+      control.setAttribute("aria-pressed", String(active === name));
+    }
+    filter.textContent = t(`待处理 ${review.pending}`, `Pending (${review.pending})`);
+    filters.conflicts.textContent = t(`价格冲突 ${review.conflicts}`, `Conflicts (${review.conflicts})`);
+    filters.matches.textContent = t(`自动匹配 ${review.matches}`, `Auto-matched (${review.matches})`);
+    byId("price-detected").textContent = t(`可见设备共用过 ${review.detected} 个模型`, `${review.detected} models used across visible devices`);
+    byId("price-rows").replaceChildren(...items.flatMap(item =>
+      item.choices && active === "conflicts" ? item.choices.map(choice => renderPrice(choice, item)) : [renderPrice(item)]));
     byId("price-rows").closest("table").hidden = !items.length;
     showMessage(byId("no-prices"), items.length ? "" : query ? t("没有匹配的模型。", "No matching models.")
-      : pendingOnly ? t("已处理全部待定价模型。", "All models priced.")
+      : active === "pending" ? t("没有待处理的模型。", "No pending models.")
+      : active === "conflicts" ? t("没有价格冲突。", "No conflicting prices.")
+      : active === "matches" ? t("暂无自动匹配记录。", "No automatic matches yet.")
       : readonly ? t("暂无模型价格。", "No model prices yet.")
       : t("点击「刷新全部」扫描本机记录并获取价格。", "Select Refresh all to scan local records and fetch prices."));
     byId("price-pagination").hidden = total <= pageSize;
@@ -100,7 +108,7 @@ export function createPricesView(deps) {
     updatePriceActions();
   }
 
-  function renderPrice(item) {
+  function renderPrice(item, conflict) {
     const row = node("tr");
     row.setAttribute("role", "row");
     const model = node("th", null, item.model);
@@ -111,6 +119,20 @@ export function createPricesView(deps) {
       : item.manual ? t("手动定价", "Manual price") : item.estimatedModel ? t(`估算（${item.estimatedModel}）`, `Estimate (${item.estimatedModel})`) : "", item.provider]
       .filter(Boolean).join(" · ");
     if (meta) model.append(node("span", item.needsPrice ? "model-meta price-pending" : "model-meta", meta));
+    if (conflict || item.choices) {
+      const label = conflict ? item.model === conflict.model ? t("当前采用", "In use") : t("备选报价", "Alternative")
+        : t("价格冲突", "Conflicting prices");
+      model.append(node("span", "model-meta price-pending", label));
+      if (conflict && item.source) model.append(node("span", "model-meta", item.source));
+    }
+    if (item.matches) {
+      const details = node("details", "price-matches model-meta");
+      details.open = active === "matches" || !!priceSearch.value.trim();
+      details.append(node("summary", null, t(`匹配记录 ${item.matches.length}`, `Matches (${item.matches.length})`)));
+      const reasons = { case: t("大小写", "Letter case"), provider: t("提供商", "Provider"), verified: t("已核实别名", "Verified alias") };
+      for (const match of item.matches) details.append(node("p", null, match.name + " · " + reasons[match.reason]));
+      model.append(details);
+    }
     row.append(model);
     for (const [key, chinese, english] of rateFields) {
       const cell = node("td", "rate-cell");
@@ -121,7 +143,17 @@ export function createPricesView(deps) {
       cell.append(rateLabel, document.createTextNode(rate == null ? "—" : formatRate(rate)));
       row.append(cell);
     }
-    if (!readonly) {
+    if (!readonly && (conflict || item.choices)) {
+      const cell = node("td");
+      cell.setAttribute("role", "cell");
+      const choose = conflict && item.rates.input != null && item.rates.output != null && !item.source?.startsWith("回落自 ");
+      const action = item.choices ? button(t("比较价格", "Compare"), () => selectFilter("conflicts", item.model))
+        : choose ? button(t("保留此价", "Keep price"), element => keepPrice(item, conflict, element),
+          t(`保留 ${item.model} 的报价`, `Keep quote for ${item.model}`))
+        : button(t("填价格", "Set price"), element => openDialog("edit", item, element));
+      cell.append(action);
+      row.append(cell);
+    } else if (!readonly) {
       const actions = node("td");
       actions.setAttribute("role", "cell");
       const group = node("div", "price-actions");
@@ -145,11 +177,31 @@ export function createPricesView(deps) {
     return row;
   }
 
-  filter.addEventListener("click", () => {
-    pendingOnly = !pendingOnly;
+  async function keepPrice(item, conflict, element) {
+    if (readonly) return;
+    element.disabled = true;
+    try {
+      const saved = await api(`/prices/${encodeURIComponent(conflict.model)}`, {
+        method: "PUT", body: { keepKey: item.model, version: conflict.version },
+      });
+      await savedPrice(saved);
+    } catch (error) {
+      element.disabled = false;
+      notify(error.status === 409 ? t("报价已变，请重新比较。", "Quotes changed. Compare them again.")
+        : issue(error, t("未能保存价格。", "Couldn't save price.")), true);
+      if (error.status === 409) await loadPrices({ retainData: true });
+    }
+  }
+
+  function selectFilter(name, query) {
+    active = active === name ? "all" : name;
+    if (query) priceSearch.value = query;
     priceOffset = 0;
     loadPrices({ retainData: true });
-  });
+  }
+  for (const [name, control] of Object.entries(filters)) {
+    control.addEventListener("click", () => selectFilter(name));
+  }
   priceSearch.addEventListener("input", () => {
     priceOffset = 0;
     clearTimeout(priceSearchTimer);

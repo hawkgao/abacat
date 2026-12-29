@@ -9,14 +9,18 @@ separately.
 
 ## First-time pricing
 
-New installations can display 182 offline entries, including provider-specific
+New installations can display 183 offline entries, including provider-specific
 rates, model versions and estimates. Upgrades keep the existing cache. To add
 new entries, choose **Prices → Refresh all**. Abacat downloads the public
 catalog and matches providers and models locally. The catalog request needs
 no model API key and sends no conversation or model list.
 
-1. Select **Needs pricing** to find missing rates, incomplete
-   rates or estimates to review.
+1. **Pending** lists missing or estimated prices for models used on visible devices.
+   Remote usage with reported charges needs no local quote. Search by the original
+   name in **Auto-matched** to see the quote and reason. In **Conflicts**, compare
+   alternate rates and choose **Keep price**. Refresh preserves unresolved variants.
+   A manual rate takes precedence, followed by a link, a complete quote, the lowercase
+   key and a stable spelling order.
 2. Select **Set price** to enter input and output rates in USD per million
    tokens. Enter 0 for a free rate and select **Save**. Manual rates take precedence and survive
    refresh. Or select **Link**, check the target's rates and choose **Link selected model**.
@@ -26,6 +30,12 @@ no model API key and sends no conversation or model list.
    **Ledger recalculated**. Client-reported charges and past revisions are
    preserved. See [Inspect and recalculate](ledger.md#inspect-and-recalculate)
    for previews and scope filters.
+
+Kimi Code's `kimi-code/k3.2-flash` uses the [Kimi K3.2 Flash](https://platform.kimi.ai/docs/pricing/chat)
+API equivalent. For Antigravity, Claude Opus and Sonnet 5.5 Medium use their
+respective High estimates on the same provider. Normal collection fills missing
+charges on upgrade while retaining model names, tokens and requests. Similar
+names alone never link different providers or versions.
 
 The bundled estimates link `auto` to `qwen3.6-plus` and `codex-auto-review`
 to `gpt-5.3-codex-spark`. Choose **Link** to change the target if your routing

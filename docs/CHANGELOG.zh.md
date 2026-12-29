@@ -2,6 +2,10 @@
 
 [English](../CHANGELOG.md)
 
+## 1.6.0 - 2026-12-29
+
+- 合并同价写法，支持比较冲突报价、查看可见设备的自动匹配记录。补齐 Kimi K3.2 Flash 和 Antigravity Claude 5.5 Medium 的缺失估价。
+
 ## 1.5.3 - 2026-12-29
 
 - 刷新价格时识别 LiteLLM 同一提供商的模型别名，内置 Antigravity 的 Gemini Helium 报价。手动刷新下载目录可等待 60 秒。

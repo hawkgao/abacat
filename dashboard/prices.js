@@ -1,11 +1,12 @@
 "use strict";
 
 const fs = require("node:fs");
+const { createHash } = require("node:crypto");
 const threads = require("node:worker_threads");
 const { isMainThread, parentPort, workerData } = threads;
 const { isDeepStrictEqual } = require("node:util");
-const { isFallback, isOpenAiModel, num, priceFile, readPricingFile, usableOpenAi } = require("../lib/pricing.js");
-const { pricingTable, resolvePriceKey } = require("../lib/ledger-calc.js");
+const { priceGroups, isFallback, isOpenAiModel, num, priceFile, readPricingFile, usableOpenAi } = require("../lib/pricing.js");
+const { antigravityModel, pricingTable, resolvePriceKey } = require("../lib/ledger-calc.js");
 const { formatOf } = require("../lib/source-config.js");
 const { getProvider } = require("../providers");
 const { isPriceModel, refreshPrices, writeCache } = require("../lib/update-price.js");
@@ -71,20 +72,11 @@ function localPrices() {
   }
 }
 
-let priceIndex;
-function entriesByModel(cache) {
-  if (priceIndex?.cache === cache) return priceIndex.entries;
-  const models = new Map();
-  for (const model of Object.keys(cache)) {
-    const key = model.toLowerCase();
-    if (!models.has(key)) models.set(key, model);
-  }
-  const entries = [...models.values()].sort((a, b) => a.localeCompare(b)).map((model) => ({
-    model, search: [model, cache[model]?.litellm_provider, cache[model]?.estimated_model, cache[model]?.price_alias]
-      .filter((value) => typeof value === "string").map((value) => value.toLowerCase()),
-  }));
-  priceIndex = { cache, entries };
-  return entries;
+function entriesByModel(groups) {
+  return [...groups.values()].map(({ name: model, entry }) => ({
+    model, search: [model, entry?.litellm_provider, entry?.estimated_model, entry?.price_alias]
+      .filter(value => typeof value === "string").map(value => value.toLowerCase()),
+  })).sort((a, b) => a.model.localeCompare(b.model));
 }
 
 function complete(name, entry) {
@@ -107,7 +99,8 @@ function ledgerModels() {
     if (observed?.ledger === ledger && observed.revision === revision) return observed.rows;
     const previous = pricingTable(savedPrices(db));
     const rows = db.prepare(`SELECT DISTINCT source, json_extract(payload,'$.model') model,
-        json_extract(payload,'$.provider') provider, json_extract(payload,'$.cost') IS NULL missing
+        json_extract(payload,'$.provider') provider, json_extract(payload,'$.responseModel') responseModel,
+        json_extract(payload,'$.cost') IS NULL missing
       FROM facts WHERE until_rev IS NULL`).all().filter(row =>
       getProvider(formatOf(row.source))?.capabilities.catalogPrices && isPriceModel(row.model));
     for (const row of rows) {
@@ -125,53 +118,111 @@ function ledgerModels() {
   }
 }
 
-function reviewPrices(cache, entries) {
-  const table = pricingTable(cache);
-  const pending = new Map();
-  const detected = new Set();
-  for (const { model, provider, usesCatalog } of ledgerModels()) {
-    const key = model.toLowerCase();
-    detected.add(key);
-    if (!usesCatalog) continue;
-    const resolved = resolvePriceKey(table, model, provider)
-      ?? (provider === "antigravity" && table.has("gemini/" + key) ? "gemini/" + key : null);
-    // Existing partial rates already appear under their actual pricing key.
-    if (!resolved) pending.set(key, model);
+function visibleModels(usage) {
+  if (!usage) return ledgerModels();
+  const { deviceReports, summarize } = require("./data.js");
+  const rows = [];
+  // Directory mode skips the local daily aggregates. Only local facts carry
+  // provider IDs. Never infer a remote provider from a similar-looking ID.
+  for (const device of deviceReports({ ...usage, directory: true })) {
+    if (summarize(device, [], { prefs: usage.prefs, external: true }).hidden) continue;
+    if (device.kind === "local") {
+      rows.push(...ledgerModels());
+      continue;
+    }
+    for (const row of device.rows ?? []) {
+      const format = formatOf(row.source);
+      if (!getProvider(format)?.capabilities.catalogPrices) continue;
+      const provider = format === "antigravity" ? format : undefined;
+      for (const model of Object.keys(row.modelTokens ?? {})) {
+        if (!isPriceModel(model)) continue;
+        const cost = row.modelCosts?.[model];
+        const missing = cost?.costPartial ?? (row.costPartial && Object.keys(row.modelTokens).length === 1);
+        rows.push({ model, provider, usesCatalog: missing, remote: true });
+      }
+    }
   }
-  const priced = [];
-  const needs = [];
-  for (const entry of entries) {
-    const key = entry.model.toLowerCase();
-    const price = cache[entry.model];
-    if ((pending.has(key) || !complete(entry.model, price)) && isPriceModel(key)) {
-      needs.push({ ...entry, needsPrice: true });
-    } else priced.push(entry);
-    pending.delete(key);
-  }
-  for (const [key, model] of pending) needs.push({ model, search: [key], needsPrice: true });
-  needs.sort((a, b) => a.model.localeCompare(b.model));
-  return { needs, priced, summary: { detected: detected.size, pending: needs.length } };
+  return rows;
 }
 
-function listPrices({ q = "", limit, offset, review } = {}) {
+function conflictVersion(cache, group) {
+  return createHash("sha256").update(JSON.stringify(group.names.map(name => [name, cache[name]]))).digest("hex");
+}
+
+function reviewPrices(cache, groups, entries, usage) {
+  const table = pricingTable(cache);
+  const detected = new Set();
+  const needs = new Map();
+  const aliases = new Map();
+  function match(id, name, reason) {
+    if (!aliases.has(id)) aliases.set(id, new Map());
+    aliases.get(id).set(name, { name, reason });
+  }
+  for (const [id, group] of groups) {
+    if (group.conflict) continue;
+    for (const name of group.names.slice(1)) if (cache[name]) match(id, name, "case");
+  }
+  for (const { model, provider, responseModel, usesCatalog, remote } of visibleModels(usage)) {
+    const raw = responseModel || model;
+    const key = model.toLowerCase();
+    detected.add(key);
+    if (!usesCatalog && !remote) continue;
+    const normalized = provider === "antigravity" ? antigravityModel(model) : model;
+    const resolved = resolvePriceKey(table, normalized, provider)
+      ?? (provider === "antigravity" && table.has("gemini/" + key) ? "gemini/" + key : null);
+    const id = resolved ?? key;
+    const group = groups.get(id);
+    if (group?.conflict) continue;
+    if (!resolved || !complete(id, group?.entry)) {
+      if (usesCatalog) needs.set(id, group?.name ?? model);
+    } else if (raw !== group.name) {
+      match(id, raw, raw.toLowerCase() === id ? "case" : id.endsWith("/" + key) ? "provider" : "verified");
+    }
+  }
+  const rows = [];
+  for (const entry of entries) {
+    const id = entry.model.toLowerCase();
+    const group = groups.get(id);
+    if (!group.entry && !needs.has(id)) continue;
+    if (needs.delete(id)) entry.needsPrice = true;
+    if (group.conflict) {
+      entry.choices = group.names.filter(name => cache[name]).map(name => priceItem(name, cache[name]));
+      entry.version = conflictVersion(cache, group);
+    }
+    if (aliases.has(id)) {
+      entry.matches = [...aliases.get(id).values()];
+      entry.search.push(...entry.matches.map(({ name }) => name.toLowerCase()));
+    }
+    rows.push(entry);
+  }
+  for (const [key, model] of needs) rows.push({ model, search: [key], needsPrice: true });
+  rows.sort((a, b) => Number(!!b.needsPrice) - Number(!!a.needsPrice) || a.model.localeCompare(b.model));
+  const pending = rows.filter(row => row.needsPrice);
+  const conflicts = rows.filter(row => row.choices);
+  const matches = rows.filter(row => row.matches);
+  const summary = { detected: detected.size, pending: pending.length, conflicts: conflicts.length, matches: matches.length };
+  return { all: rows, pending, conflicts, matches, summary };
+}
+
+function listPrices({ q = "", limit, offset, review, usage } = {}) {
   if (typeof q !== "string" || q.length > 256) throw requestError("Invalid search query.");
   const count = Math.min(pagination(limit, "limit", 50, 1), 200);
   const start = pagination(offset, "offset", 0, 0);
   const search = q.trim().toLowerCase();
   const cache = localPrices();
-  let entries = entriesByModel(cache);
+  const groups = priceGroups(cache);
+  let entries = entriesByModel(groups);
   let summary;
   if (review != null) {
-    if (!["all", "pending"].includes(review)) throw requestError("Invalid price review filter.");
-    const report = reviewPrices(cache, entries);
+    if (!["all", "pending", "conflicts", "matches"].includes(review)) throw requestError("Invalid price review filter.");
+    const report = reviewPrices(cache, groups, entries, usage);
     summary = report.summary;
-    entries = review === "pending" ? report.needs : report.needs.concat(report.priced);
+    entries = report[review];
   }
   const matches = entries.filter((entry) => entry.search.some((value) => value.includes(search)));
-  const items = matches.slice(start, start + count).map(({ model, needsPrice }) => {
+  const items = matches.slice(start, start + count).map(({ model, search, ...details }) => {
     const item = priceItem(model, Object.hasOwn(cache, model) ? cache[model] : null);
-    if (needsPrice) item.needsPrice = true;
-    return item;
+    return { ...item, ...details };
   });
   return { items, total: matches.length, ...(summary ? { review: summary } : {}) };
 }
@@ -179,10 +230,10 @@ function listPrices({ q = "", limit, offset, review } = {}) {
 function eligibleTargets(cache, model) {
   const candidates = new Map();
   for (const catalog of [seed, cache]) {
-    for (const [name, entry] of Object.entries(catalog)) {
+    for (const { name, entry, conflict } of priceGroups(catalog).values()) {
       const key = name.toLowerCase();
       if (key === model.toLowerCase() || !isPriceModel(key)) continue;
-      if (complete(name, entry) && !entry.price_alias && (!isOpenAiModel(model) || usableOpenAi(entry))) {
+      if (!conflict && complete(name, entry) && !entry.price_alias && (!isOpenAiModel(model) || usableOpenAi(entry))) {
         candidates.set(key, { name, entry });
       } else candidates.delete(key);
     }
@@ -249,10 +300,21 @@ function updatePrice(model, rates) {
   const linking = rates != null && Object.hasOwn(rates, "aliasOf");
   const target = linking ? modelName(rates.aliasOf) : null;
   if (linking && (Object.keys(rates).length !== 1 || !isPriceModel(requested))) throw requestError("Invalid price link.");
-  const patch = linking ? null : ratePatch(rates);
+  const choosing = rates != null && Object.hasOwn(rates, "keepKey");
+  const patch = linking || choosing ? null : ratePatch(rates);
   const file = priceFile();
   const { item } = writeCache(file, (cache) => {
-    const matches = Object.keys(cache).filter((key) => key.toLowerCase() === requested.toLowerCase());
+    const group = priceGroups(cache).get(requested.toLowerCase());
+    const matches = group?.names ?? [];
+    if (choosing) {
+      const choice = rates.keepKey;
+      if (Object.keys(rates).length !== 2 || !group?.conflict || rates.version !== conflictVersion(cache, group) ||
+          !matches.includes(choice) || !complete(choice, cache[choice])) {
+        throw requestError("Reload prices and choose a current complete quote.", 409);
+      }
+      for (const name of matches) if (name !== choice) delete cache[name];
+      return { changed: true, item: priceItem(choice, cache[choice]) };
+    }
     const key = matches[0] ?? requested;
     if (linking) {
       const choice = eligibleTargets(cache, key).get(target.toLowerCase());

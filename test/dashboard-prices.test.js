@@ -100,7 +100,7 @@ test("link prices to a known target, follow its edits, then replace the link wit
   const linked = updatePrice("CLOUD/new", { aliasOf: "Cloud/M" });
   assert.equal(linked.aliasOf, "cloud/m");
   assert.equal(linked.rates.output, 8);
-  assert.equal(listPrices({ review: "pending" }).total, 2);
+  assert.equal(listPrices({ review: "pending" }).total, 0, "Unused cache placeholders are not pending");
   assert.throws(() => updatePrice("other", { aliasOf: "cloud/new" }), { status: 400 });
   assert.throws(() => updatePrice("cloud/m", { aliasOf: "cloud/new" }), { status: 400 });
   updatePrice("cloud/m", { input: 4, output: 12 });
@@ -118,7 +118,7 @@ test("a cleared cache still lists models priced by the ledger and flags legacy g
   db.prepare("INSERT INTO facts VALUES (?, ?, ?, NULL, ?)").run("claude", "1", rev,
     JSON.stringify({ model: "Priced", cost: 1, total: 10 }));
   db.close();
-  assert.deepEqual(listPrices({ review: "pending" }).items.map(item => item.model), ["estimate", "Priced"]);
+  assert.deepEqual(listPrices({ review: "pending" }).items.map(item => item.model), ["Priced"]);
   assert.equal(priceTargets("Priced", "estimate").total, 0);
   updatePrice("Priced", { aliasOf: "glm-5.3" });
   updatePrice("estimate", { input: 0, output: 0 });
@@ -200,7 +200,7 @@ test("a fresh offline dashboard has complete rates, labeled estimates and workin
   }
   assert.equal(byName.get("auto").aliasOf, "qwen3.6-plus");
   assert.equal(byName.get("codex-auto-review").aliasOf, "gpt-5.3-codex-spark");
-  assert.equal(byName.get("kimi-code/k3.1-pro").needsPrice, true);
+  assert.equal(byName.get("kimi-code/k3.1-pro").needsPrice, undefined);
   assert.equal(resolvePriceKey(table, "glm-5", "zai"), "zai/glm-5");
   assert.equal(resolvePriceKey(table, "kimi-k2.6", "moonshot"), "moonshot/kimi-k2.6");
   const sol = table.get("gpt-6.2-sol");
@@ -474,4 +474,49 @@ test("a refresh that is committing under the price cache lock cannot be cancelle
   assert.equal(status, "succeeded");
   assert.deepEqual(await closed, [0, null]);
   assert.equal(Object.hasOwn(read(), "GLM-5.3"), true);
+});
+
+test("case-only collisions are stable across reorderings, explicit and protected from stale choices", (t) => {
+  const high = { ...base, cache_creation_input_token_cost: 3e-6 };
+  const { read, cacheFile } = fixture(t, { "GLM-5.3": high, "glm-5.3": base, "GLM-5.4": base, "glm-5.4": base });
+  const { lookupPrice } = require("../lib/pricing.js");
+  const { pricingTable } = require("../lib/ledger-calc.js");
+  const snapshot = read();
+  for (const catalog of [snapshot, Object.fromEntries(Object.entries(snapshot).reverse())]) {
+    assert.deepEqual(pricingTable(catalog).get("glm-5.3").price, base);
+    assert.deepEqual(lookupPrice(catalog, "GLM-5.3"), base);
+  }
+  const [conflict] = listPrices({ review: "conflicts" }).items;
+  assert.deepEqual(conflict.choices.map(x => x.model), ["glm-5.3", "GLM-5.3"]);
+  assert.equal(priceTargets("new", "glm-5.3").items.some(item => item.model === "glm-5.3"), false);
+  assert.equal(listPrices({ review: "matches" }).items[0].matches[0].name, "GLM-5.4");
+  const choice = { keepKey: "GLM-5.3", version: conflict.version };
+  assert.throws(() => updatePrice("glm-5.3", { ...choice, keepKey: "GLM-5.4" }), { status: 409 });
+  fs.writeFileSync(cacheFile, JSON.stringify({ ...snapshot, "GLM-5.3": { ...high, output_cost_per_token: 9e-6 } }));
+  assert.throws(() => updatePrice("glm-5.3", choice), { status: 409 });
+  choice.version = listPrices({ review: "conflicts" }).items[0].version;
+  assert.equal(updatePrice("glm-5.3", choice).rates.output, 9);
+  assert.equal(listPrices({ review: "conflicts" }).total, 0);
+  assert.equal(read()["glm-5.3"], undefined);
+});
+
+test("price review resolves visible snapshots, excludes private or paid usage and ignores empty placeholders", (t) => {
+  fixture(t, { "antigravity/claude-opus-5-5-high": base, "claude-opus-5-5-medium": null,
+    "kimi-k3.2-flash": base, "unused": null });
+  const row = (model, source = "antigravity", partial = true) => ({
+    source, modelTokens: { [model]: 50 }, modelCosts: { [model]: { costUSD: partial ? null : 1, costPartial: partial } },
+  });
+  const usage = { prefs: { private: { hidden: true } }, incoming: [
+    { ledger_id: "private", rows: [row("private-model")] },
+    { ledger_id: "device", rows: [row("claude-opus-5-5-medium"), row("kimi-code/k3.2-flash", "kimi"),
+      row("different-id"), row("different-id"), row("paid", "claude", false), row("unknown")] },
+  ] };
+  const result = listPrices({ review: "pending", usage });
+  assert.deepEqual(result.review, { detected: 4, pending: 1, conflicts: 0, matches: 2 });
+  assert.deepEqual(result.items.map(item => item.model), ["different-id"]);
+  const matches = listPrices({ review: "matches", q: "opus-5-5-medium", usage });
+  assert.equal(matches.total, 1);
+  assert.equal(matches.items[0].model, "antigravity/claude-opus-5-5-high");
+  assert.equal(matches.items[0].matches[0].reason, "verified");
+  assert.equal(listPrices({ review: "all", q: "private", usage }).total, 0);
 });

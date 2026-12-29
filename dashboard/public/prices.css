@@ -9,7 +9,9 @@
 .search-field { width: min(100%, 20rem); }
 .price-unit { font-size: .82rem; }
 .price-tools p { margin-inline-start: auto; }
-#price-filter[aria-pressed="true"] { color: var(--accent); background: var(--soft); border-color: var(--accent); }
+.price-tools [aria-pressed="true"] { color: var(--accent); background: var(--soft); border-color: var(--accent); }
+.price-matches summary { color: var(--accent); cursor: pointer; width: fit-content; padding: .25rem 0; }
+.price-matches p { margin: .15rem 0; }
 .price-link-model { overflow-wrap: anywhere; }
 #price-link-dialog label[for] { margin-top: .75rem; }
 .price-link-targets { min-inline-size: 0; border: 0; padding: 0; margin: .8rem 0 0; }

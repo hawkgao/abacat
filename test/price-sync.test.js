@@ -231,3 +231,18 @@ test("pushSnapshot pulls remote price bundle when priceVersion changes and skips
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test("a confirmed spelling propagates once, preserving unrelated manual and linked rates", (t) => {
+  const dir = makeTempDir("abacat-price-case-");
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const file = path.join(dir, "cache.json");
+  const entry = { input_cost_per_token: 1e-6, output_cost_per_token: 2e-6 };
+  const old = { ...entry, input_cost_per_token: 5e-6 };
+  const manual = { ...old, manual_price: true };
+  const linked = { ...old, price_alias: "target" };
+  fs.writeFileSync(file, JSON.stringify({ Test: old, test: entry, manual, linked, target: old }));
+  const bundle = priceBundle(path.join(dir, "remote.json"), { test: entry, manual: entry, linked: entry });
+  assert.equal(applyPriceBundle(bundle, { file }).changed, true);
+  assert.deepEqual(JSON.parse(fs.readFileSync(file, "utf8")), { test: entry, manual, linked, target: old });
+  assert.equal(applyPriceBundle(bundle, { file }).changed, false);
+});

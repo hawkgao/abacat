@@ -476,6 +476,7 @@ function createServer({ dataDir, origin, revision = null, trustedProxy = false, 
     if (name === "prices") {
       return prices.listPrices({
         review: external ? undefined : url.searchParams.get("review"),
+        usage: !external && url.searchParams.has("review") ? usageOptions() : undefined,
         q: url.searchParams.get("q") ?? "",
         limit: url.searchParams.get("limit") ?? undefined,
         offset: url.searchParams.get("offset") ?? undefined,

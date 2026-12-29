@@ -2146,6 +2146,16 @@
     "input_cost_per_token": 0.000004,
     "output_cost_per_token": 0.00002
   },
+  "kimi-k3.2-flash": {
+    "mode": "chat",
+    "litellm_provider": "moonshot",
+    "source": "https://platform.kimi.ai/docs/pricing/chat",
+    "cache_creation_input_token_cost": 3e-7,
+    "cache_creation_input_token_cost_above_1hr": 6e-7,
+    "cache_read_input_token_cost": 6e-9,
+    "input_cost_per_token": 3e-7,
+    "output_cost_per_token": 0.0000012
+  },
   "MiniMax-M2": {
     "mode": "chat",
     "litellm_provider": "minimax",

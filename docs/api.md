@@ -68,9 +68,12 @@ Signed-in guests can use `GET /api/v1/tools` with or without `format=mobile`. Bo
 These endpoints require an administrator session. Writes must be same-origin.
 The external read-only API does not expose the ledger’s list of unpriced models.
 
-- `GET /api/v1/prices?review=all` includes missing local ledger models in the
-  searchable, paginated price list. Use `review=pending` for unpriced entries
-  only. The `review` object reports `detected` and `pending` counts before filtering.
+- `GET /api/v1/prices?review=all` includes models from visible devices.
+  Set `review` to `pending`, `conflicts` or `matches` to filter the list.
+  The `review` object counts detected models and groups per filter before search.
+  Use a conflict's exact `choices[].model` and `version` with
+  `PUT /api/v1/prices/<model>` and `{"keepKey":"<choice>","version":"<version>"}`.
+  A stale selection returns 409. Search includes original names in `matches`.
 - `GET /api/v1/prices/targets?model=<model>&q=<query>` lists eligible prices
   from the local and bundled catalogs.
 - `PUT /api/v1/prices/<model>` accepts either `{"aliasOf":"<target>"}` or manual

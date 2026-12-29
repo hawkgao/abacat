@@ -209,6 +209,9 @@ function seedLedger(checkout, now, demo) {
       evidence.run(id, fact.source, key, key, JSON.stringify({ usage }));
       facts.run(fact.source, key, JSON.stringify({ ...fact, selectedEvidenceId: id }));
     });
+    for (const model of ["example/preview", "example/custom"]) {
+      facts.run("claude", model, JSON.stringify({ ...base, time: +now - 400 * 86400000, source: "claude", model, cost: null }));
+    }
     seedDemoTasks(db, checkout, now, demoFacts);
   }
   for (let day = 0; !demo && day < 180; day++) {
