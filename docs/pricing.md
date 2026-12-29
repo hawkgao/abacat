@@ -9,7 +9,7 @@ separately.
 
 ## First-time pricing
 
-New installations can display 181 offline entries, including provider-specific
+New installations can display 182 offline entries, including provider-specific
 rates, model versions and estimates. Upgrades keep the existing cache. To add
 new entries, choose **Prices → Refresh all**. Abacat downloads the public
 catalog and matches providers and models locally. The catalog request needs
@@ -52,7 +52,12 @@ live and archived Codex sessions. If the cache changes, the command syncs the
 account's ledger if present.
 
 Refresh matches valid rates by provider and model name. GPT models can also
-match the same name with an `openai/` prefix. If the catalog is unavailable or
+match the same name with an `openai/` prefix. Refresh follows a direct
+`alias_of` reference to a concrete quote within the same provider.
+For example, Antigravity's `gemini-4-helium` uses the
+[Gemini Helium](https://aistudio.google.com/docs/pricing#gemini-helium)
+rates and keeps its recorded model ID. Catalog downloads time out after 60
+seconds for manual refreshes and 15 seconds for collection. If the catalog is unavailable or
 has no match, usable local rates stay in place and bundled rates can fill gaps.
 The command exits nonzero if it cannot fetch the catalog. Downloads are limited
 to 16 MiB and redirects are rejected.

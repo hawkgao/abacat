@@ -256,6 +256,25 @@ test("the exact dashboard refresh runs in the background and reports errors", as
   assert.equal(fs.readFileSync(cacheFile, "utf8"), "[]");
 });
 
+test("dashboard refresh resolves the Gemini Helium catalog alias without renaming usage", async (t) => {
+  const model = "gemini-4-helium";
+  const { mockCatalog, read } = fixture(t, { [model]: null });
+  const quote = { litellm_provider: "gemini", input_cost_per_token: 2e-6, output_cost_per_token: 8e-6,
+    cache_read_input_token_cost: 1e-7 };
+  const catalog = {
+    ["gemini/" + model]: { alias_of: "gemini/gemini-helium" },
+    "gemini/gemini-helium": quote,
+  };
+  fs.writeFileSync(mockCatalog, "global.fetch = async () => Response.json(" + JSON.stringify(catalog) + ");");
+  startRefresh(model);
+  await waitFor(() => refreshStatus().status !== "running");
+  assert.equal(refreshStatus().status, "succeeded");
+  assert.deepEqual(refreshStatus().result.unmatched, []);
+  const actual = read();
+  assert.deepEqual(Object.keys(actual), [model]);
+  for (const [key, value] of Object.entries(quote)) assert.equal(actual[model][key], value);
+});
+
 test("dashboard refresh distinguishes a new rate, an upstream miss and a network failure", async (t) => {
   const { mockCatalog, read } = fixture(t, { "glm-5.3": base });
   const updated = { input_cost_per_token: 3e-6, output_cost_per_token: 12e-6, litellm_provider: "zai" };

@@ -2,6 +2,10 @@
 
 [English](../CHANGELOG.md)
 
+## 1.5.3 - 2026-12-29
+
+- 刷新价格时识别 LiteLLM 同一提供商的模型别名，内置 Antigravity 的 Gemini Helium 报价。手动刷新下载目录可等待 60 秒。
+
 ## 1.5.2 - 2026-12-29
 
 - macOS 采集器补齐 Orca 独立目录中的 Antigravity 历史用量，多个目录中的同一次生成只计一次。

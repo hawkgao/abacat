@@ -541,6 +541,45 @@ test("recalculation follows a linked rate while keeping the original usage and m
   assert.ok(Math.abs(totals().costUSD - claudeCost - 0.001) < 1e-12);
 });
 
+test("refresh all only follows direct catalog aliases with a validated same-provider target", (t) => {
+  const good = rate(1e-6, "gemini");
+  const bad = ["cross", "absent", "loop", "chain", "bad-rates", "wrong-provider", "extra"];
+  const existing = Object.fromEntries(bad.map(id => ["gemini-" + id, null]));
+  const { prices, refreshResult } = fixture(t, { ...existing, "gemini-ok": null }, {
+    "gemini/gemini-ok": { alias_of: "gemini/target" },
+    "gemini/target": good,
+    "gemini/gemini-cross": { alias_of: "other/target" },
+    "other/target": good,
+    "gemini/gemini-absent": { alias_of: "gemini/missing" },
+    "gemini/gemini-loop": { alias_of: "gemini/gemini-loop" },
+    "gemini/gemini-chain": { alias_of: "gemini/gemini-ok" },
+    "gemini/gemini-bad-rates": { alias_of: "gemini/invalid" },
+    "gemini/invalid": rate(-1, "gemini"),
+    "gemini/gemini-wrong-provider": { alias_of: "gemini/wrong" },
+    "gemini/wrong": rate(1, "vertex_ai"),
+    "gemini/gemini-extra": { alias_of: "gemini/target", manual_price: true },
+  });
+  const result = refreshResult({ seedOnMissing: true });
+  assert.equal(result.unmatched.includes("gemini-ok"), false);
+  assert.deepEqual(prices()["gemini-ok"], good);
+  for (const model of Object.keys(existing)) assert.equal(prices()[model], null);
+});
+
+test("offline Antigravity backfill prices Helium once and retains the response ID", (t) => {
+  const model = "gemini-4-helium";
+  const { home, ledgerSync, fetches, ledger, prices } = fixture(t, { [model]: null });
+  antigravityLog(home, model);
+  ledgerSync();
+  ledgerSync();
+  assert.equal(fetches(), 0);
+  const [row] = ledger("report", "daily", "--source", "antigravity").rows;
+  assert.equal(row.requests, 1);
+  assert.equal(row.totalTokens, 112);
+  assert.equal(row.unknownPriceRequests, 0);
+  assert.ok(Math.abs(row.costUSD - (10 * 1.5 + 90 * 0.075 + 12 * 7.5) / 1e6) < 1e-12);
+  assert.deepEqual(Object.keys(prices()), [model]);
+});
+
 test("Antigravity retained response model needs an exact rate for historical estimates", (t) => {
   const model = "gemini-80-flash";
   const substitute = "gemini-79-flash";

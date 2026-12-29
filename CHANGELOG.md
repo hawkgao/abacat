@@ -2,6 +2,10 @@
 
 [简体中文](docs/CHANGELOG.zh.md)
 
+## 1.5.3 - 2026-12-29
+
+- Resolve same-provider LiteLLM aliases on refresh and include offline Gemini Helium rates for Antigravity. Allow up to 60 seconds for manual catalog downloads.
+
 ## 1.5.2 - 2026-12-29
 
 - Backfill Antigravity usage from Orca on macOS. Copies of the same generation count once.

@@ -90,6 +90,7 @@ const widgetAgentNames = new Map([
 const gptVariants = new Set(["", "mini", "nano", "pro", "turbo", "sol", "luna", "astra", "terra",
   "codex", "codex-max", "codex-mini", "codex-spark"]);
 const otherWidgetModels = [
+  /^gemini-(?:4-)?helium$/,
   /^gemini-\d{1,2}(?:\.\d{1,2})?-(?:flash(?:-lite)?|pro|neon|argon(?:-trial)?|hydrogen|carbon)(?:-preview|-n)?$/,
   /^gemini-(?:pro-orchestrator-(?:g1-pro|neon)|flash-worker-agy)$/,
   /^(?:gemini-3\.1-pro-preview-customtools|3\.1-flash-lite-05-2026)$/,
