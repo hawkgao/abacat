@@ -632,12 +632,16 @@ test("DSH metadata keeps prefixed parent session IDs linked to the real parent r
   transcript(bareParentId, bareParentId);
   transcript(bareChildId, bareChildId, bareParentId);
   await syncTaskHistory(f.db, { sources: ["dsh"], now });
-  const local = readLocalTasks(f.db, f.device);
+  const local = readLocalTasks(f.db, f.device, { includeNativeIds: true });
   const parent = local.get(taskKey(f.device, "dsh", parentId));
   const child = local.get(taskKey(f.device, "dsh", childId));
   assert.ok(parent);
   assert.ok(child);
   assert.equal(child.parent, parent.key, "prefixed parent links to its actual usage session");
+  assert.equal(parent.nativeId, parentId);
+  assert.equal(child.nativeId, childId);
+  assert.equal(child.parentNativeId, parentId, "native parent ID is available for local display");
+  assert.equal(readLocalTasks(f.db, f.device).get(parent.key).nativeId, null, "raw IDs require the admin-view opt-in");
   const bareParent = local.get(taskKey(f.device, "dsh", bareParentId));
   const bareChild = local.get(taskKey(f.device, "dsh", bareChildId));
   assert.ok(bareParent);

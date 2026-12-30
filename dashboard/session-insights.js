@@ -35,6 +35,8 @@ function namedSessions(params, options) {
     row.identity = {
       projectId, projectName: null, title: item?.title ?? null,
       parentId, parentTitle: parent?.deviceId === row.deviceId ? parent.title ?? null : null,
+      nativeId: item?.nativeId ?? null,
+      parentNativeId: parent?.deviceId === row.deviceId ? parent.nativeId ?? null : null,
       rootTitle: root && root !== item && root !== parent ? root.title ?? null : null,
     };
   }
