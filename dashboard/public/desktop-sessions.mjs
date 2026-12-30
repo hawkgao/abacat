@@ -1,12 +1,13 @@
 import { deviceChoices, rangeDays, shiftDate } from "./usage-math.mjs";
 import { adjacentPeriod } from "./usage-days.mjs";
 import { createSessionView } from "./session-view.mjs";
+import { createInsights, insightsMarkup } from "./session-insights.mjs";
 import { icon } from "./session-format.mjs";
 
 const minDate = "0001-01-01";
 const presetDays = { today: 1, yesterday: 1, "7d": 7, "30d": 30, "90d": 90 };
 
-const markup = `
+const markup = admin => `
   <header class="page-header usage-heading">
     <h1 id="sessions-title" tabindex="-1" data-en="Session analysis">会话分析</h1>
     <div id="session-date-stepper" class="date-stepper" role="group" aria-label="浏览日期" data-en-aria-label="Browse dates" hidden>
@@ -49,6 +50,7 @@ const markup = `
     <p role="alert" data-en="Couldn't load session analysis.">无法加载会话分析。</p>
     <button id="session-scope-retry" class="button" type="button" data-en="Retry">重试</button>
   </div>
+  ${admin ? insightsMarkup : ""}
   <div id="sessions-content"></div>
 `;
 
@@ -57,8 +59,9 @@ export function sessionDatesForPreset(today, preset) {
   return { from: shiftDate(to, 1 - presetDays[preset]), to };
 }
 
-export function createDesktopSessions({ api, byId, dateFilter, language, mountMarkup, node, showMessage, t }) {
-  mountMarkup("sessions", markup);
+export function createDesktopSessions({ api, byId, dateFilter, language, mountMarkup, node, showMessage, t, notify, isGuest }) {
+  const admin = isGuest?.() === false;
+  mountMarkup("sessions", markup(admin));
   const root = byId("sessions-content");
   const deviceSelect = byId("session-device");
   const previous = byId("session-date-previous");
@@ -70,6 +73,11 @@ export function createDesktopSessions({ api, byId, dateFilter, language, mountMa
   const presets = byId("session-presets");
   const custom = byId("session-date-custom");
   let scope, filters, pending, component, preset, priorScope;
+
+  const insights = admin ? createInsights({ api, byId, language, t, notify,
+    onFilter: () => component?.filter(),
+  }) : null;
+  const fetchSessions = (path, options) => api(path + (admin && !path.includes("&id=") ? "&names=1" : ""), options);
 
   function setForm(open) {
     dateForm.hidden = !open;
@@ -118,7 +126,7 @@ export function createDesktopSessions({ api, byId, dateFilter, language, mountMa
 
   function load(options) {
     component ??= createSessionView(root, { locale: language, timezone: () => scope.timezone, mode: "desktop",
-      fetcher: api, filterHost: byId("session-facets"), sessionKeys: filters.sessionKeys, onClearFilter: () => {
+      fetcher: fetchSessions, insights, filterHost: byId("session-facets"), sessionKeys: filters.sessionKeys, onClearFilter: () => {
         delete filters.agent;
         delete filters.model;
         delete filters.label;
@@ -156,7 +164,7 @@ export function createDesktopSessions({ api, byId, dateFilter, language, mountMa
       const params = new URLSearchParams(selection);
       if (!selection.preset) params.set("scope", "1");
       if (filters?.device) params.set("device", filters.device);
-      const initialList = await api(`/usage/sessions?${params}&cache=counts`, { signal: request.signal });
+      const initialList = await fetchSessions(`/usage/sessions?${params}&cache=counts`, { signal: request.signal });
       if (request.signal.aborted) return;
       scope = initialList.scope;
       preset = selection.preset;
@@ -223,6 +231,7 @@ export function createDesktopSessions({ api, byId, dateFilter, language, mountMa
         component.destroy();
       }
       component = undefined;
+      insights?.close();
       setForm(false);
       if (priorScope) ({ scope, filters, preset } = priorScope);
       priorScope = undefined;

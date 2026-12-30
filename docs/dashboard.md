@@ -74,6 +74,13 @@ Anonymous visitors cannot see the invitation or generate the file.
 
 ## Session analysis
 
+Desktop admins can choose a project, search titles, projects or short IDs, then sort by **Highest cost**. Child sessions show their parent task. Each row counts only that session in the selected period. Task analysis rolls children into their parent, so totals may differ. Missing titles fall back to short IDs. Remote names require [separate sharing permission](ledger.md). **Hide titles** also hides parent titles and clears the search.
+
+- **Local diagnosis** shows requests, tokens and known costs by model. For multi-hour activity with pricing, the most expensive hour uses the last activity time of each usage segment. Available tool records show errors, retries, repeat reads and result sizes. Cache rebuilds and context drops are inferred. Missing records cannot establish retry behavior.
+- **AI analysis** requires a public HTTPS base URL compatible with OpenAI Chat Completions (such as `https://api.example.com/v1`), model ID and your own API key under **AI settings**. Only clicking **AI analysis** calls the provider, which may charge for the request. The provider receives numeric session statistics without device or session identifiers, titles, projects, source model names, conversations, tool names or results. Explanations are inferences. Usage and estimated catalog cost for the analysis appear separately when known and do not change the original session.
+
+Settings belong to the dashboard and are shared by its administrators. Enter a new key when changing the URL. Use **Remove key** to clear the configuration. Matching settings, language and statistics reuse an in-memory result for five minutes. Saving never invokes the model.
+
 On desktop, **Refresh** reloads the current view and keeps your filters and selection.
 **Refresh list** in Prices and Sources only reads saved data. It does not fetch prices or scan logs.
 
@@ -192,7 +199,7 @@ An asterisk marks a partial estimate. A dash means no estimate is available. **H
 keyword rules. **Project settings** renames a project or merges it into another.
 
 Remote devices use anonymous numbers by default. The sender can
-[share names with a trusted SSH destination](ledger.md#project-names-and-session-titles-on-another-computer).
+[share names with a trusted HTTPS dashboard or SSH destination](ledger.md#project-names-and-session-titles-on-another-computer).
 Sessions without a trusted standalone title keep their short number. Full paths, prompts and replies stay local.
 **Missing log** includes tokens for sessions without task metadata. These tokens still count toward
 usage, but the sessions cannot be assigned to tasks or counted as main sessions. A missing title alone

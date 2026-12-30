@@ -58,7 +58,7 @@ project `.git` files or directories and do not require Git.
 
 Task metadata also includes trusted standalone titles, timestamps and dedupe keys for user prompts. Only the project identity, title, category and turn times are stored; prompt and reply
 text is never stored. Task metadata is anonymous by default. A sender may also share display
-names and standalone titles with a [trusted SSH destination](ledger.md#project-names-and-session-titles-on-another-computer).
+names and standalone titles with a [trusted HTTPS dashboard or SSH destination](ledger.md#project-names-and-session-titles-on-another-computer).
 Full paths and Git URLs stay local. Claude Code uses a manual title first, then an existing
 `ai-title` checked against the first prompt. Codex also reads thread
 titles from `session_index.jsonl` and `state_*.sqlite`; DSH accepts only `provider` titles; Kimi reads

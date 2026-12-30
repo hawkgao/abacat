@@ -198,6 +198,11 @@ API 默认关闭。`--enable-external-api` 仅设置初始值。网页保存的�
 
 ## 会话分析
 
+桌面管理员可在会话列表查询中加 `names=1`。每行的 `identity` 包含 `projectId`、`projectName`、`title`、`parentId`、`parentTitle` 和 `rootTitle`，未知字段为 null。父会话标识指向直接上级。跨多级时额外提供主会话标题。行金额只计本会话。访客、外部令牌及小组件均无权读取名称或调用以下接口。
+
+- `GET /api/v1/session-ai` 返回 `{baseURL, model, hasKey}`。同源 `PUT` 接受 `{baseURL, model, apiKey}`，同一地址留空 Key 可沿用已保存的值。更换地址须重填。用 `DELETE` 清除设置。仅接受本机回环或已配置的 HTTPS 看板地址。
+- `GET /api/v1/usage/session-diagnosis` 沿用会话详情的查询参数，必须指定 `id` 和日期范围。返回数值统计 `summary` 、按模型拆分的 `models` 和可空的最高费用小时 `peak`。同源 `POST` 仅接受 `{"language":"zh"}` 或 `{"language":"en"}`，重新从账本读取并仅把统计摘要交给配置的模型，额外返回 `ai`（文本、模型、输入和输出 Token、缓存标记、本次分析估算费用 `costUSD`）。
+
 管理员登录后可用 `GET /api/v1/usage/sessions?from=YYYY-MM-DD&to=YYYY-MM-DD`。
 打开会话页时，可传 `preset`（`today`、`24h`、`yesterday`、`7d`、`30d`、`90d`），或在成对的 `from` 和 `to` 上加 `scope=1`。两种请求都可按 `device` 筛选，响应另含 `scope`，提供 `from`、`to`、`today`、`timezone` 和可见设备 `devices`。
 其他筛选和详情请求使用不带 `scope` 的起止日期。
@@ -246,6 +251,8 @@ SSH 和签名 HTTPS 快照沿用日报的模型名校验。收到旧版日报时
 `sessionUsage` 按匿名会话、模型和 15 分钟时间段分组，包含统计量、最后活动时间和可选的 `entryPoint`（只接受 `"orca"`）。该标记不增加用量。请先更新接收端再更新发送端。
 `sessionMetrics` 按天为同一匿名会话附带一份计时、各阶段时长及最近的上下文计数。
 会话正文、原始标识、路径和工具参数不会发送。可选的 `hourlyCache` 与最近 24 个小时一一对应。
+名称同步需由采集端按看板开启。仅当签名快照响应包含 `X-Aiusage-Task-Names: v1`，客户端才向同一 HTTPS 地址发送带同名请求头和独立签名的 `PATCH`。只接受与最近完成的快照匹配的 `requestId`、`sentAt` 和 `names`（包含已知标识的 `projects` 和 `titles`，撤回时为 `null`）。新快照会使上一份名称失效。
+
 可选的顶层 `taskSessions` 携带脱敏任务元数据：匿名会话 `key`、来源、项目哈希 `project` 与类型、任务类别、父会话 `parent`、首末时间、`turnsKnown` 和按本地日期计数的 `turns`。其中不含标题、项目名称、路径和对话正文。旧设备或受限的快照可省略这些扩展字段，对应会话按「记录缺失」统计。
 
 仅当发送端为当前 SSH 目标启用 `pushTo.taskNames` 时，快照在 `report` 外附带 `taskNames`。

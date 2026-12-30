@@ -456,3 +456,86 @@ test("macOS names prefer ComputerName and fall back to a short, safe hostname", 
   assert.equal(friendlyName("darwin", () => { throw Error("Unavailable"); }), "sample");
   assert.equal(friendlyName("linux"), "sample");
 });
+
+test("signed names stay private, require matching entries and expire on the next upload", async (t) => {
+  const { issue, send, dataDir } = await dashboard(t);
+  const signer = generateKeyPairSync("ed25519");
+  const id = randomUUID();
+  const { code, requestId } = (await issue({})).body;
+  const settings = { name: "Test", history: "all", autoSync: true, today: todayRange() };
+  assert.equal((await claim(send, code, signer, id, settings)).status, 200);
+  const sentAt = Date.now();
+  const connection = { requestId, range: null, sentAt, autoSync: true };
+  const key = "c".repeat(32), project = "d".repeat(16);
+  const task = { key, project, projectKind: "dir", category: 1, source: "codex", parent: null,
+    firstAt: sentAt, lastAt: sentAt, turnsKnown: true, turns: {} };
+  const snapshot = wireSnapshot(id, { connection, taskSessions: [task] });
+  const receipt = await signed(send, signer, id, snapshot);
+  assert.equal(receipt.status, 200);
+  assert.equal(receipt.headers["x-aiusage-task-names"], "v1");
+  const names = { projects: { [project]: "ExampleProject" }, titles: { [key]: "Diagnose sample" } };
+  const patch = (update, time = sentAt, prefix = "aiusage-task-names-v1") => {
+    const body = JSON.stringify({ requestId, sentAt: time, names: update });
+    const signature = sign(null, Buffer.from([prefix, id, body].join("\n")), signer.privateKey).toString("base64url");
+    return send(snapshotPath(id), { method: "PATCH", headers: { ...proxy, "X-Aiusage-Signature": signature,
+      "X-Aiusage-Connection": "1", "X-Aiusage-Task-Names": "v1" }, body });
+  };
+  assert.equal((await patch(names, sentAt, "aiusage-device-connection-v1")).status, 401);
+  assert.equal((await patch({ ...names, titles: { [key]: "/secret/path" } })).status, 400);
+  assert.equal((await patch({ ...names, titles: { ["1".repeat(32)]: "Unrelated" } })).status, 400);
+  assert.deepEqual((await patch(names)).body, { taskNames: true });
+  const file = path.join(dataDir, "snapshots", id + ".json");
+  assert.doesNotMatch(fs.readFileSync(file, "utf8"), /Diagnose sample|ExampleProject/);
+  const report = readIncoming(dataDir)[0];
+  assert.doesNotMatch(JSON.stringify(report), /_taskNames|Diagnose sample|ExampleProject/);
+  assert.deepEqual(report.readTaskNames(), names);
+  const params = new URLSearchParams({ preset: "7d" });
+  const { readMetadata, selection } = require("../dashboard/tasks.js");
+  const result = require("../dashboard/sessions.js").readSessions(params,
+    { incoming: () => readIncoming(dataDir), includeTasks: true });
+  for (const admin of [false, true]) {
+    const meta = new Map();
+    readMetadata(selection(params, Date.now()), meta, result.taskSessions, admin);
+    assert.equal(meta.get(key).title, admin ? "Diagnose sample" : null);
+    assert.equal(meta.get(key).projectName, admin ? "ExampleProject" : null);
+  }
+  const next = { ...snapshot, connection: { ...connection, sentAt: sentAt + 1 } };
+  assert.equal((await signed(send, signer, id, next)).status, 200);
+  assert.deepEqual((await patch(null, sentAt + 1)).body, { taskNames: false });
+  assert.equal((await patch(names)).status, 409);
+  assert.equal(readIncoming(dataDir)[0].readTaskNames, undefined);
+  assert.equal(Object.hasOwn(JSON.parse(fs.readFileSync(file)), "_taskNames"), false);
+});
+
+test("linked clients send names only to an opted-in, capable HTTPS receiver", async (t) => {
+  const dir = isolated(t);
+  const id = seedLedger(todayRange().start);
+  const file = path.join(dir, "device.aiusage-signing.pem");
+  require("../dashboard/transfer.js").keypair(file, syntheticPassphrase);
+  const options = { requestId: "r".repeat(22), expectedLedgerId: id, taskNames: true };
+  const packets = [];
+  let supported = false;
+  t.mock.method(globalThis, "fetch", async (target, { method, headers, body, redirect }) => {
+    assert.equal(redirect, "error");
+    assert.equal(target.origin, origin);
+    const data = JSON.parse(body);
+    if (method === "PUT") {
+      assert.equal(Object.hasOwn(data, "names"), false);
+      return Response.json({ updated: true }, { headers: supported ? { "X-Aiusage-Task-Names": "v1" } : {} });
+    }
+    assert.equal(method, "PATCH");
+    assert.equal(headers["X-Aiusage-Task-Names"], "v1");
+    assert.equal(data.requestId, options.requestId);
+    packets.push(data.names);
+    return Response.json({ taskNames: !!data.names });
+  });
+  const push = fields => pushSnapshot(origin, file, syntheticPassphrase, fields);
+  await assert.rejects(push({ ...options, expectedLedgerId: randomUUID() }), /original ledger/);
+  await assert.rejects(push(options), /Update the dashboard/);
+  supported = true;
+  await push({ requestId: options.requestId });
+  assert.equal(packets.length, 0);
+  await push(options);
+  await push({ ...options, taskNames: false });
+  assert.deepEqual(packets, [{ projects: {}, titles: {} }, null]);
+});

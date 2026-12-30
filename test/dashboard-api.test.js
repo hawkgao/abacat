@@ -628,3 +628,25 @@ test("a lightweight client links an existing ledger, sends new agents and retain
   assert.equal(JSON.stringify(uploads).includes(home), false);
   assert.equal(JSON.stringify(logs).includes(code), false);
 });
+
+test("AI key settings require local or configured HTTPS admin transport and never return key material", async t => {
+  const { dataDir, login, request, logs } = await sandbox(t);
+  const password = randomBytes(24).toString("base64url");
+  await setPassword(dataDir, password);
+  const local = await login(password);
+  const secure = await login(password, true);
+  const route = api + "/session-ai";
+  const body = { model: "example-model", baseURL: "https://example.com/v1", apiKey: randomBytes(24).toString("hex") };
+  const save = headers => request(route, { method: "PUT", headers, body });
+  assert.equal((await save({ ...local, Host: "192.168.1.7" })).status, 403);
+  assert.equal((await save({ ...secure, Origin: "https://example.net" })).status, 403);
+  assert.equal((await save({ ...secure, Authorization: "Bearer invalid" })).status, 403);
+  for (const headers of [local, secure]) {
+    const response = await save(headers);
+    assert.equal(response.status, 200);
+    assert.deepEqual(response.body, { baseURL: body.baseURL, model: body.model, hasKey: true });
+    assert.deepEqual((await request(route, { headers })).body, response.body);
+  }
+  assert.equal((await request(route, { method: "DELETE", headers: secure })).body.hasKey, false);
+  assert.equal(JSON.stringify(logs).includes(body.apiKey), false);
+});

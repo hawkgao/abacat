@@ -131,7 +131,16 @@ verification with forwarding disabled.
 
 ### Project names and session titles on another computer
 
-Update the receiving CLI and dashboard first, then the sender. Check the destination in
+Update the dashboard and sender first. Each computer and destination defaults to anonymous uploads.
+
+**Linked HTTPS dashboard** — Check the target with `abacat connect status`. Run
+`abacat connect share-names` to sync verified short project names and standalone session titles
+from the last 90 days. Append `--secondary` for the second dashboard. Run
+`abacat connect hide-names` before disconnecting to remove current uploaded names on the next
+successful sync. Pairing again resets this choice. Names are signed separately, encrypted at rest
+and visible only to the administrator. Older dashboards receive no names.
+
+**SSH** — Check the destination in
 `abacat peers`. For a trusted SSH account, run these commands on the sender.
 
 ```sh
@@ -143,7 +152,7 @@ This option defaults to off. Manual and scheduled pushes include project display
 trusted standalone titles for this destination. Changing the destination, port, remote CLI or
 sender ID resets the option. To remove current names on the receiver, use
 `abacat peers setup --task-names off` and push again. Existing backups keep their ciphertext.
-Configure each direction separately. Signed HTTPS uploads always use anonymous task metadata.
+Configure each direction separately.
 
 ### Sharing tool statistics
 

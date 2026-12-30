@@ -58,7 +58,7 @@ function fixture(t) {
       const enrollment = { address, code, file, passphrase: Buffer.from(passphrase), autoSync, history };
       behavior.enrollment = enrollment;
       assert.equal(scope, true);
-      assert.equal(address, origin);
+      assert.equal(address, behavior.origin ?? origin);
       if (!fs.existsSync(file)) keypair(file, passphrase);
       enrollment.publicKey = createPublicKey(readSigningKey(file, passphrase)).export({ format: "pem", type: "spki" });
       await onAttempt({ ledgerId: behavior.attemptLedgerId ?? ledgerId });
@@ -67,9 +67,9 @@ function fixture(t) {
       const exactHistory = behavior.enforcedHistory ?? history;
       const receipt = { ledgerId, name: name || "Device", autoSync: autoSync && behavior.autoSyncAllowed,
         history: exactHistory, since: exactHistory === "today" ? "2026-05-02" : null,
-        requestId: "test-request-id", cutoff: exactHistory === "today" ? Date.parse("2026-05-02") : null };
+        requestId: behavior.legacy ? undefined : "test-request-id-123456", cutoff: exactHistory === "today" ? Date.parse("2026-05-02") : null };
       behavior.registration = await onLinked(receipt);
-      assert.equal((await client.status()).pending, true);
+      assert.equal((await client.status(address !== origin)).pending, true);
       await onProgress?.("linked");
       await onProgress?.("collecting");
       await getAgents();
@@ -99,14 +99,14 @@ function fixture(t) {
     },
     async pushSnapshot(address, file, passphrase, settings) {
       assert.equal(scope, true);
-      assert.equal(address, origin);
+      assert.equal(address, behavior.origin ?? origin);
       assert.equal(readSigningKey(file, passphrase).asymmetricKeyType, "ed25519");
       effects.push(["send", settings]);
       if (behavior.uploadFailure) throw behavior.uploadFailure;
       return { updated: false };
     },
     async updateConnection(address, file, passphrase, settings) {
-      assert.equal(address, origin);
+      assert.equal(address, behavior.origin ?? origin);
       assert.equal(readSigningKey(file, passphrase).asymmetricKeyType, "ed25519");
       effects.push(["settings", settings]);
       if (behavior.statusUploadFailure) throw behavior.statusUploadFailure;
@@ -153,9 +153,73 @@ test("server-granted range and manual policy take precedence at enrollment", asy
   const manual = await client.syncNow();
   assert.equal(manual.pending, false);
   assert.deepEqual(effects.at(-1)[1], {
-    since: "2026-05-02", requestId: "test-request-id", cutoff: Date.parse("2026-05-02"),
+    since: "2026-05-02", requestId: "test-request-id-123456", cutoff: Date.parse("2026-05-02"),
     autoSync: false, agents: state.agents, name: "Device",
   });
+});
+
+test("name sharing is opt-in per dashboard and a new pairing resets it", async (t) => {
+  const { client, behavior, effects } = fixture(t);
+  const uploaded = () => effects.at(-1)[1];
+  await assert.rejects(client.setTaskNames(true), { code: "DEVICE_NOT_LINKED" });
+  const initial = await client.connect(options);
+  assert.equal(Object.hasOwn(initial, "taskNames"), false);
+  await client.syncNow();
+  assert.equal(Object.hasOwn(uploaded(), "taskNames"), false);
+  assert.equal(Object.hasOwn(uploaded(), "expectedLedgerId"), false);
+  const state = await client.setTaskNames(true);
+  assert.equal(state.taskNames, true);
+  assert.equal(state.pending, false);
+  assert.equal(uploaded().expectedLedgerId, ledgerId);
+  assert.equal(uploaded().requestId, "test-request-id-123456");
+  assert.equal(uploaded().taskNames, true);
+  await client.runBackground();
+  assert.equal(uploaded().taskNames, true);
+
+  behavior.origin = "https://secondary.example.test";
+  await client.connect({ ...options, origin: behavior.origin, secondary: true, autoSync: false });
+  await client.syncNow(true);
+  assert.equal(Object.hasOwn(uploaded(), "taskNames"), false);
+  await client.setTaskNames(true, true);
+  assert.equal(uploaded().syncPrices, false);
+  assert.equal(uploaded().taskNames, true);
+  await client.setTaskNames(false, true);
+  assert.equal(uploaded().taskNames, false);
+  assert.equal((await client.status(true)).taskNames, false);
+  assert.equal((await client.status()).taskNames, true);
+  behavior.origin = origin;
+  await client.connect(options);
+  await client.syncNow();
+  assert.equal(Object.hasOwn(uploaded(), "taskNames"), false);
+});
+
+test("a failed withdrawal stays off locally, reports pending and retries without names", async (t) => {
+  const { client, behavior, effects } = fixture(t);
+  await client.connect(options);
+  await client.setTaskNames(true);
+  behavior.uploadFailure = Error("sensitive upstream detail");
+  await assert.rejects(client.setTaskNames(false), { code: "DEVICE_LINKED_UPLOAD_PENDING" });
+  const pending = await client.status();
+  assert.equal(pending.taskNames, false);
+  assert.equal(pending.pending, true);
+  assert.equal(JSON.stringify(pending).includes("sensitive upstream detail"), false);
+  behavior.uploadFailure = undefined;
+  const retried = await client.runBackground();
+  assert.equal(retried.pending, false);
+  assert.equal(effects.at(-1)[1].taskNames, false);
+});
+
+test("a different ledger or an unregistered link cannot enable name sharing", async (t) => {
+  const { client, behavior, effects } = fixture(t);
+  await client.connect(options);
+  behavior.changedLedger = "changed";
+  await assert.rejects(client.setTaskNames(true), { reason: "DEVICE_LEDGER_CHANGED" });
+  assert.equal((await client.status()).taskNames, undefined);
+  behavior.changedLedger = null;
+  behavior.legacy = true;
+  await client.connect(options);
+  await assert.rejects(client.setTaskNames(true), { code: "DEVICE_NAMES_RELINK" });
+  assert.equal(effects.some(event => Array.isArray(event) && event[0] === "send"), false);
 });
 
 test("authorization survives a failed initial upload and the next run retries without the code", async (t) => {
@@ -217,6 +281,7 @@ test("lock excludes another sync and connection changes while a scheduled upload
   try {
     await entered.promise;
     await assert.rejects(client.syncNow(), { code: "DEVICE_SYNC_BUSY" });
+    await assert.rejects(client.setTaskNames(true), { code: "DEVICE_SYNC_BUSY" });
     await assert.rejects(client.disable(), { code: "DEVICE_SYNC_BUSY" });
     await assert.rejects(client.connect(options), { code: "DEVICE_SYNC_BUSY" });
     assert.equal(await client.runBackground(), null);

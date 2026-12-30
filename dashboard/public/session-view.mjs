@@ -168,11 +168,11 @@ function sessionMeta(row, f) {
     .filter(Boolean).join(" · ");
 }
 
-function sessionDetail(detail, { t, f, cacheOpen, showPlatform }) {
+function sessionDetail(detail, { t, f, cacheOpen, showPlatform, insights }) {
   const stat = (label, shown, value = shown) => `<div><dt>${label}</dt><dd title="${escape(value)}">${shown}</dd></div>`;
   const model = detail.model || detail.models?.[0];
   const others = Array.isArray(detail.models) ? detail.models.filter(id => id !== model).join(" · ") : "";
-  return `<h2 class="session-title">${escape(model || t("会话", "Session"))}</h2>
+  return `${insights?.label(detail, true) ?? ""}<h2 class="session-title">${escape(model || t("会话", "Session"))}</h2>
     <p class="session-note">${showPlatform ? platformBadge(detail) : ""}${escape(sessionMeta(detail, f))}</p>
     ${others ? `<p class="session-note">${t("其他模型", "Other models")} · ${escape(others)}</p>` : ""}
     <dl class="session-totals">
@@ -180,6 +180,7 @@ function sessionDetail(detail, { t, f, cacheOpen, showPlatform }) {
       ${stat(t("费用估算 · USD", "Est. cost · USD"), f.money(detail.costUSD) + (detail.costPartial && detail.costUSD != null ? "*" : ""))}
     </dl>
     ${detail.costPartial && detail.costUSD != null ? `<p class="session-note">${t("* 仅含已知费用", "* Known costs only")}</p>` : ""}
+    ${insights ? '<div data-session-analysis></div>' : ""}
     ${cacheDetails(detail.cache, { f, t, open: cacheOpen, showUnavailable: detail.totalTokens > 0 })}
     ${sessionMetrics(detail, f, t)}
   `;
@@ -230,7 +231,7 @@ function sortControls(name, sort, t) {
   </div>`;
 }
 
-function sessionRow(row, { f, t, selected, byDay, model, showPlatform }) {
+function sessionRow(row, { f, t, selected, byDay, model, showPlatform, insights }) {
   const stamp = byDay ? f.clock(row.lastActive) : f.date(row.lastActive);
   const agent = row.agentName || row.agentId;
   const device = row.deviceName || row.deviceId;
@@ -239,7 +240,7 @@ function sessionRow(row, { f, t, selected, byDay, model, showPlatform }) {
     positive(row.durationMs) && f.duration(row.durationMs) +
       (row.timingPartial ? t("（部分）", " (partial)") : "")].filter(Boolean).join(" · ");
   return `<li><button type="button" class="session-row" data-session-id="${escape(row.id)}"${row.id === selected ? ' aria-current="true"' : ""}>
-    <span class="session-row-name"><strong>${showPlatform ? platformBadge(row) : ""}${[stamp && `<time datetime="${new Date(row.lastActive).toISOString()}">${stamp}</time>`,
+    <span class="session-row-name">${insights?.label(row) ?? ""}<strong>${showPlatform ? platformBadge(row) : ""}${[stamp && `<time datetime="${new Date(row.lastActive).toISOString()}">${stamp}</time>`,
       escape(agent), escape(device)].filter(Boolean).join(" · ") || t("会话", "Session")}</strong>
       <small>${escape(metadata)}</small></span>
     <span class="session-row-values"><strong>${f.money(row.costUSD)}${row.costPartial && row.costUSD != null ? "*" : ""}</strong>
@@ -298,7 +299,7 @@ function sessionSummary(rows, f, t) {
 
 export function createSessionView(root, {
   locale = () => "zh-CN", timezone = () => undefined, mode = "desktop",
-  onBack, onDetailChange, onClearFilter, filterHost, sessionKeys,
+  onBack, onDetailChange, onClearFilter, filterHost, sessionKeys, insights,
   fetcher = (path, opts) => globalThis.fetch("/api/v1" + path, opts),
 } = {}) {
   const phone = mode === "mobile";
@@ -414,11 +415,11 @@ export function createSessionView(root, {
     if (!rows) return `<p class="session-status" role="status">${t("正在加载会话…", "Loading sessions…")}</p>`;
     return `${partial ? `<p class="session-list-note">${t("部分设备或来源缺少会话数据。", "Some devices or sources lack session data.")}</p>` : ""}
     ${rows.length ? `${sessionRows(phone ? rows.slice(0, visibleRows) : rows, {
-      f, t, selected, model, byDay: sort === "latest", showPlatform: true,
+      f, t, selected, model, insights, byDay: sort === "latest", showPlatform: true,
     })}
     ${rows.length > visibleRows ? `<button type="button" class="session-clear" data-session-command="more">${t("更多会话", "More sessions")}</button>` : ""}
     ${rows.some(row => row.costPartial && row.costUSD != null) ? `<p class="session-list-note">${t("* 仅含已知费用", "* Known costs only")}</p>` : ""}`
-      : `<p class="session-status" role="status">${agent || model || entryPoint || evidence ? t("没有匹配的会话。", "No matching sessions.")
+      : `<p class="session-status" role="status">${agent || model || entryPoint || evidence || insights?.filtered() ? t("没有匹配的会话。", "No matching sessions.")
         : t("所选范围暂无会话。", "No sessions in this selection.")}</p>`}`;
   }
 
@@ -491,9 +492,10 @@ export function createSessionView(root, {
           ${phone ? `<strong>${t("会话分析", "Session analysis")}</strong>` : ""}
         </div>
         <div class="session-detail-body">${detailFailed ? retry("detail", t("无法加载此会话。", "Couldn’t load this session."), t)
-          : detail ? sessionDetail(detail, { t, f, cacheOpen, showPlatform: true })
+          : detail ? sessionDetail(detail, { t, f, cacheOpen, showPlatform: true, insights })
           : `<p class="session-status" role="status">${t("正在加载分析…", "Loading session analysis…")}</p>`}</div>
       </section>` : "";
+    const attach = () => insights?.attach(root.querySelector("[data-session-analysis]"), selected, query, f);
     // Selecting a row or receiving its diagnostics leaves filters and list DOM intact.
     if (detailOnly && list) {
       const current = list.querySelector('[aria-current="true"]');
@@ -505,6 +507,7 @@ export function createSessionView(root, {
       oldPanel?.remove();
       if (panel) {
         list.insertAdjacentHTML("afterend", panel);
+        attach();
         if (detailScroll) root.querySelector(".session-detail").scrollTop = detailScroll;
       }
       if (active && (target || !root.contains(owner.activeElement))) return focus(...active);
@@ -513,6 +516,7 @@ export function createSessionView(root, {
     moreObserver?.disconnect();
     root.innerHTML = `${toolbar(f, t)}<section class="session-list" data-session-list="" tabindex="-1"
       aria-label="${t("会话列表", "Sessions")}">${listContent(f, t)}</section>${panel}`;
+    if (panel) attach();
     const newList = root.querySelector(".session-list");
     if (newList) newList.scrollTop = previousScroll;
     if (detailScroll && panel) root.querySelector(".session-detail").scrollTop = detailScroll;
@@ -555,7 +559,7 @@ export function createSessionView(root, {
       const payload = await json(params, controller);
       if (controller.signal.aborted) return;
       if (payload?.session?.id !== id) throw new Error("Invalid session detail");
-      detail = payload.session;
+      detail = insights ? { ...payload.session, identity: row.identity } : payload.session;
       loaded = true;
     } catch {
       if (controller.signal.aborted) return;
@@ -570,6 +574,7 @@ export function createSessionView(root, {
     const previous = selected;
     detailRequest?.abort();
     selected = detail = null;
+    insights?.reset();
     detailFailed = false;
     onDetailChange?.(false);
     if (repaint) {
@@ -584,7 +589,8 @@ export function createSessionView(root, {
   function applyFilters({ autoSelect = false, refresh = false } = {}) {
     if (!refresh) visibleRows = pageSize;
     rows = scopedRows?.filter(row =>
-      agentMatches(row, agent) && modelMatches(row, model) && platformMatches(row, entryPoint))
+      agentMatches(row, agent) && modelMatches(row, model) && platformMatches(row, entryPoint) &&
+      (!insights || insights.matches(row)))
       .sort((a, b) => sortRows(a, b, sort));
     const first = autoSelect && selectFirst && rows?.[0]?.id;
     if (selected && !rows?.some(row => row.id === selected)) {
@@ -592,7 +598,10 @@ export function createSessionView(root, {
       back({ notify: false, repaint: false });
     }
     if (!selected && first) return open(first, { focusBack: false, newList: true });
-    if (refresh && selected) return open(selected, { refresh: true, focusBack: false });
+    if (refresh && selected) {
+      insights?.reset();
+      return open(selected, { refresh: true, focusBack: false });
+    }
     paint();
   }
 
@@ -609,6 +618,7 @@ export function createSessionView(root, {
       if (!Array.isArray(payload?.sessions) || payload.sessions.some(row =>
         typeof row?.id !== "string" || !row.id)) throw new Error("Invalid session list");
       scopedRows = evidence ? payload.sessions.filter(({ id }) => evidence.has(id)) : payload.sessions;
+      insights?.update(scopedRows);
       partial = payload.partial === true;
     } catch {
       if (controller.signal.aborted) return;
@@ -640,6 +650,7 @@ export function createSessionView(root, {
       model = nextModel;
     }
     selectFirst = Boolean(evidence) || first;
+    if (wordingChanged && scopedRows) insights?.update(scopedRows);
     if (query === next) {
       const applied = seeded || entrySeeded ? applyFilters({ autoSelect: true }) : wordingChanged ? paint() : undefined;
       return refresh ? requestList({ refresh: true, initialList }) : applied;
@@ -707,6 +718,11 @@ export function createSessionView(root, {
   owner.addEventListener?.("keydown", dismissSlice, true);
   return {
     load,
+    filter() {
+      const list = root.querySelector(".session-list");
+      if (list) list.scrollTop = 0;
+      return applyFilters({ autoSelect: true });
+    },
     selection: () => ({ agent, model, sort, ...(phone && !entryPoint ? {} : { entryPoint }) }),
     close: () => back(),
     destroy() {

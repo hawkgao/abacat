@@ -112,15 +112,10 @@ function reportData(sel, fullData, overrides) {
     if (sel.rolling) {
       // Calls and remote skills are daily buckets. Never prorate a bucket
       // straddling the cutoff. Local skill events already have exact times.
-      const { start, end } = sel.bounds;
       function within(row) {
-        const session = result.sessions.get(row.sessionKey);
-        if (session?.lastAt < start || session?.firstAt >= end) return false;
-        const day = row.deviceId === localId && row.day ? dayBounds({ from: row.day, to: row.day }) : null;
-        if (Math.max(session?.firstAt ?? 0, day?.start ?? 0) >= start &&
-            Math.min(session?.lastAt ?? Infinity, (day?.end ?? Infinity) - 1) < end) return true;
-        result.rollingPartial = true;
-        return false;
+        const covered = bucketCoverage(row, result.sessions.get(row.sessionKey), localId, sel.bounds);
+        if (covered === null) result.rollingPartial = true;
+        return covered;
       }
       result.calls = result.calls.filter(within);
       result.skillEvents = result.skillEvents.filter(row => row.deviceId === localId || within(row));
@@ -129,6 +124,69 @@ function reportData(sel, fullData, overrides) {
   } finally {
     db.close();
   }
+}
+
+// A sender's day boundaries are unknown. Only a complete session can
+// constrain a remote daily bucket to a rolling window.
+function bucketCoverage(row, log, localId, { start, end }) {
+  const day = row.deviceId === localId && row.day ? dayBounds({ from: row.day, to: row.day }) : null;
+  const first = Math.max(log?.firstAt ?? 0, day?.start ?? 0);
+  const last = Math.min(log?.lastAt ?? Infinity, (day?.end ?? Infinity) - 1);
+  if (last < start || first >= end) return false;
+  return first >= start && last < end ? true : null;
+}
+
+function sessionSignals({ id, deviceId, agentId }, { from, to, rolling, now = Date.now(), toolPeers = [] }) {
+  const signals = { available: false, partial: false, calls: null, errors: null, retries: null,
+    repeatedReads: null, outputBytes: null, cacheRebuilds: null, compactions: null, subagents: null };
+  if (!fs.statSync(dbPath(), { throwIfNoEntry: false })?.size) return signals;
+  const bounds = rolling ? rollingBounds(now) : dayBounds({ from, to });
+  const db = openLedger(false);
+  let data, localId;
+  try {
+    localId = db.prepare("SELECT ledger_id FROM identity").get()?.ledger_id;
+    if (deviceId === localId) {
+      data = readLocalTools(db, deviceId, { from, to, selected: { id, agentId } });
+    } else {
+      const peer = toolPeers.find(item => item.deviceId === deviceId);
+      if (!peer) return signals;
+      data = require("../lib/peer-tools.js").readPeerTools(db, peer, rolling ? senderDates(bounds) : { from, to });
+    }
+  } finally {
+    db.close();
+  }
+  if (!data) return signals;
+  const log = data.sessions.get(id);
+  if (log && (log.source !== agentId || log.deviceId !== deviceId)) return signals;
+
+  // Session counters have no day dimension. Keep them out of a selection
+  // that may include just one part of a longer conversation.
+  let whole = log?.firstAt > 0 && log.lastAt >= log.firstAt;
+  if (whole && (rolling || localId === deviceId)) {
+    whole = log.firstAt >= bounds.start && log.lastAt < bounds.end;
+  } else if (whole) {
+    const possible = senderDates({ start: log.firstAt, end: log.lastAt + 1 });
+    whole = possible.from >= from && possible.to <= to;
+  }
+  if (whole) {
+    signals.cacheRebuilds = log.cacheRebuilds;
+    signals.compactions = log.compactDrops;
+    signals.subagents = log.subagentCalls;
+  }
+  const totals = { calls: 0, errors: 0, retries: 0, repeatedReads: 0, outputBytes: 0 };
+  for (const row of data.calls) {
+    if (row.sessionKey !== id || row.deviceId !== deviceId || row.source !== agentId) continue;
+    if (rolling && !bucketCoverage(row, log, localId, bounds)) continue;
+    totals.calls += row.calls;
+    totals.errors += row.errors;
+    totals.retries += row.retryCalls;
+    totals.repeatedReads += row.dupReads;
+    totals.outputBytes += row.resultBytes;
+  }
+  signals.available = whole || totals.calls > 0;
+  signals.partial = !whole && (!!log || totals.calls > 0);
+  if (signals.available) Object.assign(signals, totals);
+  return signals;
 }
 
 function scopedActions(saved, sel, data, overrides) {
@@ -280,4 +338,4 @@ function toolsReport(params, options = {}) {
   };
 }
 
-module.exports = { toolsReport, parseSelection };
+module.exports = { toolsReport, parseSelection, sessionSignals };

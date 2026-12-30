@@ -63,7 +63,7 @@ function readMetadata(sel, meta, taskReports = [], privateNames = false) {
   } catch { /* missing or unreadable ledger leaves sessions as missing logs */ }
   const range = sel.rolling ? senderDates(sel.bounds) : sel;
   for (const report of taskReports) {
-    const names = namesByDevice.get(report.deviceId);
+    const names = privateNames ? namesByDevice.get(report.deviceId) ?? report.readTaskNames?.() : null;
     for (const item of report.entries ?? []) {
       if (meta.has(item.key)) continue;
       meta.set(item.key, {

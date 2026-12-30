@@ -128,6 +128,48 @@ function registerUploader(dataDir, id, publicKey, options = {}) {
   });
 }
 
+// This channel is negotiated separately so older dashboards never receive names.
+// A new signed upload invalidates the old envelope, including on opt-out.
+function nameVault(dataDir, id, { requestId, sentAt }) {
+  const { createSecretBox } = require("../lib/linked-vault.js");
+  const box = createSecretBox(path.join(dataDir, "snapshot-names-secret"));
+  const context = Buffer.from(JSON.stringify(["abacat signed names v1", id, requestId, sentAt]));
+  return {
+    seal: names => box.encrypt(context, JSON.stringify(names)),
+    open: (raw, entries) => {
+      try {
+        const names = JSON.parse(box.decrypt(context, raw).toString("utf8"));
+        require("../lib/peer-task-names.js").checkTaskNames(names, entries);
+        return names;
+      } catch { return null; }
+    },
+  };
+}
+
+function saveTaskNames(dataDir, id, entry, body) {
+  const packet = parseObject(body);
+  const { requestId, sentAt, names } = packet;
+  if (!entry.requestId || entry.requestId !== requestId) {
+    throw new HttpError(403, "This request does not match the active device enrollment.");
+  }
+  if (Object.keys(packet).length !== 3 || !validSentAt(sentAt)) throw new HttpError(400, "Invalid name update.");
+  const file = reportFile(dataDir, id);
+  const snapshot = readJSON(file, null);
+  if (snapshot?._connection?.requestId !== requestId || snapshot._connection.sentAt !== sentAt) {
+    throw new HttpError(409, "Upload a current signed snapshot first.");
+  }
+  if (names !== null) {
+    try { require("../lib/peer-task-names.js").checkTaskNames(names, snapshot.taskSessions ?? []); }
+    catch { throw new HttpError(400, "Invalid private task names."); }
+    snapshot._taskNames = nameVault(dataDir, id, packet).seal(names);
+    writeJSON(file, snapshot);
+  } else if (snapshot._taskNames) {
+    delete snapshot._taskNames;
+    writeJSON(file, snapshot);
+  }
+  return { taskNames: names !== null };
+}
+
 function readIncoming(dataDir, { from, to } = {}) {
   const dir = snapshots(dataDir);
   let files;
@@ -142,8 +184,11 @@ function readIncoming(dataDir, { from, to } = {}) {
     .filter((file) => file.endsWith(".json") && isLedgerId(file.slice(0, -5)))
     .map((file) => fileJSON(path.join(dir, file), null))
     .filter(Boolean)
-    .map(({ _snapshot, _connection, _enrollment, ...report }) => redactSnapshotModels({
+    .map(({ _snapshot, _connection, _enrollment, _taskNames, ...report }) => redactSnapshotModels({
       ...report,
+      ...(_taskNames && _connection?.requestId && uploader(uploaders[report.ledger_id])?.requestId === _connection.requestId
+        ? { readTaskNames: () => nameVault(dataDir, report.ledger_id, _connection).open(_taskNames, report.taskSessions ?? []) }
+        : {}),
       ...(_connection?.range ? { historyStart: _connection.range.start } : {}),
       signedAuthorized: Object.hasOwn(uploaders, report.ledger_id),
       ...(from || to ? { rows: report.rows.filter(({ date }) => (!from || date >= from) && (!to || date <= to)) } : {}),
@@ -151,7 +196,8 @@ function readIncoming(dataDir, { from, to } = {}) {
 }
 
 const signaturePrefix = (id, method = "PUT") => Buffer.from((
-  method === "PATCH" ? "aiusage-device-connection-v1\n"
+  method === "NAMES" ? "aiusage-task-names-v1\n"
+    : method === "PATCH" ? "aiusage-device-connection-v1\n"
     : method === "GET" ? "aiusage-prices-v1\n"
       : "aiusage-daily-snapshot-v1\n"
 ) + id + "\n");
@@ -299,7 +345,7 @@ function saveSnapshot(dataDir, { report, layout, connection, base }, entry) {
   }
   if (accepted.report || updateMetadata) {
     writeJSON(file, { ...(accepted.report ?? previous), ...(accepted.report ? { receivedAt: new Date().toISOString() } : {}),
-      _connection: updateMetadata ? connection : current, _enrollment: enrollment });
+      _taskNames: undefined, _connection: updateMetadata ? connection : current, _enrollment: enrollment });
   }
   if (accepted.stage) writeJSON(pending, { ...accepted.stage, _connection: connection });
   else if (accepted.stage === null) fs.rmSync(pending, { force: true });
@@ -353,7 +399,8 @@ function createReceiverHandler({ dataDir, origin, trustedProxy = false }) {
     const pricesId = req.method === "GET" ? pricesLedger(req.url) : null;
     const id = pricesId ?? snapshotId;
     if ((!pricesId && !["PUT", "PATCH"].includes(req.method)) || !id) throw new HttpError(404, "找不到该接口。");
-    const limit = req.method === "PATCH" ? 1024 : maxSnapshotBytes;
+    const namesRequest = req.method === "PATCH" && req.headers["x-aiusage-task-names"] === "v1";
+    const limit = req.method === "PATCH" && !namesRequest ? 1024 : maxSnapshotBytes;
     const encoding = req.headers["content-encoding"] || "identity";
     if (encoding !== "identity" && !(encoding === "gzip" && req.method === "PUT")) {
       throw new HttpError(415, "Unsupported snapshot encoding.");
@@ -389,7 +436,7 @@ function createReceiverHandler({ dataDir, origin, trustedProxy = false }) {
     }
     active++;
     try {
-      const prefix = signaturePrefix(id, req.method);
+      const prefix = signaturePrefix(id, namesRequest ? "NAMES" : req.method);
       const signed = await readBody(req, limit, prefix);
       if (!crypto.verify(null, signed, key, Buffer.from(supplied, "base64url"))) invalid();
       // Verify the wire bytes before decompressing. Both forms have the same hard limit.
@@ -405,9 +452,11 @@ function createReceiverHandler({ dataDir, origin, trustedProxy = false }) {
         // Authorization may have changed while the request was in flight.
         const current = uploader(readJSON(uploaders, {})[id]);
         if (current?.key !== key || current.requestId !== entry.requestId) invalid();
+        if (namesRequest) return saveTaskNames(dataDir, id, current, body);
         return req.method === "PATCH" ? saveConnectionStatus(dataDir, id, current, body)
           : saveSnapshot(dataDir, parseSnapshot(id, body, localLedgerId()), current);
       });
+      if (transport.secure && entry.requestId) res.setHeader("X-Aiusage-Task-Names", "v1");
       res.setHeader("X-Aiusage-Snapshot", "compact-v1");
       json(res, 200, receipt);
     } finally {
@@ -511,6 +560,10 @@ async function pushSnapshot(base, keyFile, passphrase, options = {}) {
     if (!get(db, "last_sync")) throw Error("Collect local usage with abacat ledger sync first.");
     const id = validLedger(db.prepare("SELECT ledger_id FROM identity").get().ledger_id);
     const { since, cutoff, requestId, autoSync, agents, name: customName } = options;
+    if (options.taskNames !== undefined && (typeof options.taskNames !== "boolean" || !requestId ||
+        id !== options.expectedLedgerId || target.protocol !== "https:")) {
+      throw Error("Private names require a linked HTTPS dashboard and its original ledger.");
+    }
     if (requestId !== undefined && !isRequestId(requestId)) throw Error("Invalid device enrollment ID.");
     const range = cutoff != null ? { since, start: cutoff } : since == null ? null : historyRange(since);
     if (!validRange(range)) throw Error("Invalid device history limit.");
@@ -535,11 +588,14 @@ async function pushSnapshot(base, keyFile, passphrase, options = {}) {
       .export({ type: "spki", format: "der" })).digest("hex");
     const previous = saved.id === id && (!saved.signer || saved.signer === signer) &&
       (saved.scope === scope || (!saved.scope && !savedLink)) ? saved : {};
+    let nameEntries;
     const filter = (report) => {
       if (report.rulesPending) {
         throw Object.assign(Error("Rebuild the local ledger before uploading usage."), { code: "DEVICE_RULES_PENDING" });
       }
-      return filterHistory(report, connection?.range);
+      const filtered = filterHistory(report, connection?.range);
+      nameEntries = filtered.taskSessions;
+      return filtered;
     };
     function encode(report, version, window, part) {
       const rows = report.rows.map(({ date, source, totalTokens, credits, requests,
@@ -557,11 +613,14 @@ async function pushSnapshot(base, keyFile, passphrase, options = {}) {
         ...(version >= 2 ? { window } : {}), ...(part ? { part } : {}) }));
     }
     const endpoint = new URL(root + id + "/daily-snapshot", target);
-    const send = (body, compressed) => {
+    function checkScope() {
       const current = readJSON(connectionPath, {})[id];
       if (JSON.stringify([current?.requestId, current?.range ?? connection?.range]) !== scope) {
         throw Error("Device history settings changed. Retry the upload.");
       }
+    }
+    const send = (body, compressed) => {
+      checkScope();
       return fetch(endpoint, {
         method: "PUT",
         body,
@@ -614,6 +673,27 @@ async function pushSnapshot(base, keyFile, passphrase, options = {}) {
       if (typeof receipt.updated !== "boolean" || (payload.version === 3 &&
           (receipt.accepted !== true || (last && receipt.complete !== true)))) {
         throw Error("Invalid snapshot receipt.");
+      }
+      if (last && options.taskNames !== undefined) {
+        if (response.headers?.get("X-Aiusage-Task-Names") === "v1") {
+          const entries = payload.checkpoint?.taskSessions ? nameEntries : [];
+          const names = options.taskNames ? require("../lib/task-history.js").taskNames(db, entries) : null;
+          const body = Buffer.from(JSON.stringify({ requestId, sentAt: connection.sentAt, names }));
+          if (body.length > maxSnapshotBytes) throw Error("Private task names exceed the upload limit.");
+          checkScope();
+          const signature = crypto.sign(null, Buffer.concat([signaturePrefix(id, "NAMES"), body]), key);
+          const ack = await fetch(endpoint, {
+            method: "PATCH", body, redirect: "error", signal: AbortSignal.timeout(15_000),
+            headers: { "Content-Type": "application/json", "X-Aiusage-Connection": "1",
+              "X-Aiusage-Task-Names": "v1", "X-Aiusage-Signature": signature.toString("base64url") },
+          });
+          if (!ack.ok || (await ack.json()).taskNames !== options.taskNames) {
+            await ack.body?.cancel().catch(() => {});
+            throw Error("The dashboard did not confirm the private name update.");
+          }
+        } else if (options.taskNames) {
+          throw Error("Update the dashboard before enabling private names.");
+        }
       }
       if (last && validVersion(receipt.priceVersion)) remotePriceVersion = receipt.priceVersion;
       updated ||= receipt.updated;

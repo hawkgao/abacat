@@ -72,7 +72,7 @@ function prepare(hash, locale, filters) {
       if (device) range.set("device", device);
       if (filters.rolling) range.set("rolling", "1");
     } else if (!dateFilter.value.preset) range.set("scope", "1");
-    start("/usage/sessions?" + range + "&cache=counts");
+    start("/usage/sessions?" + range + "&cache=counts" + (guest ? "" : "&names=1"));
     preload("desktop-sessions.mjs", "session-view.mjs", "session-format.mjs", "usage-math.mjs", "usage-days.mjs");
   } else if (hash === "#compare") {
     start("/usage?format=compare&" + range);

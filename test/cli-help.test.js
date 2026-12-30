@@ -33,7 +33,8 @@ test("both help flags resolve the selected abacat command without writing state"
   const cases = [
     "", "start", "status", "stop", "autostart", "ledger", "ledger sync", "ledger status", "ledger install-schedule",
     "peers", "peers setup", "peers push", "ui", "ui serve", "ui init", "ui changepw",
-    "connect", "enroll", "connect status", "connect sync", "connect pause", "connect resume", "connect disconnect",
+    "connect", "enroll", "connect status", "connect sync", "connect pause", "connect resume",
+    "connect share-names", "connect hide-names", "connect disconnect",
     "ui enroll", "ui push", "ui token",
     "codex", "claude", "antigravity", "opencode", "skills", "codex skills",
     "codex daily", "daily", "workbuddy daily",
@@ -127,6 +128,28 @@ test("background command usage errors leave local state untouched", (t) => {
     assert.ok(result.stderr.includes("Usage: abacat " + args[0]));
   }
   assert.deepEqual(fs.readdirSync(directory), []);
+});
+
+test("connection CLI shows each link's name-sharing choice and requires a link to change it", t => {
+  const { directory, run } = fixture(t);
+  for (const action of ["share-names", "hide-names"]) {
+    const result = run("connect", action, "--secondary");
+    assert.equal(result.status, 1);
+    assert.match(result.stderr, /Connect this computer first/);
+  }
+  const links = path.join(directory, ".abacat-device-link");
+  fs.mkdirSync(links, { mode: 0o700, recursive: true });
+  const state = { version: 1, origin: "https://example.test", ledgerPath: path.join(directory, "ledger.sqlite3"),
+    requestId: "test-request-id-123456", autoSync: false };
+  fs.writeFileSync(path.join(links, "connection.json"), JSON.stringify(state), { mode: 0o600 });
+  fs.writeFileSync(path.join(links, "secondary-connection.json"), JSON.stringify({
+    ...state, origin: "https://other.example.test", taskNames: true,
+  }), { mode: 0o600 });
+  const status = run("connect", "status");
+  assert.equal(status.status, 0, status.stderr);
+  assert.match(status.stdout, /Primary: .*\nConnected\nProject names and session titles: off/);
+  assert.match(status.stdout, /Secondary: .*\nConnected\nProject names and session titles: on/);
+  assert.doesNotMatch(status.stdout, /test-request-id|sqlite3/);
 });
 
 test("connection CLI rejects secrets in arguments and untrusted origins before creating state", (t) => {

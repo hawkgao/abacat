@@ -67,6 +67,7 @@ function showHelp(sources, source, daily, requiresLedger) {
        abacat ledger sync|status|install-schedule
        abacat peers [setup|push]
        abacat connect [status|sync|pause|resume|disconnect] [--secondary]
+       abacat connect <share-names|hide-names> [--secondary]
        abacat enroll HTTPS_ORIGIN [--today] [--manual] [--stdin] [--secondary]
        abacat ui [COMMAND] [OPTIONS]
        abacat start [--port PORT] [--origin HTTPS_ORIGIN] [--stdin]

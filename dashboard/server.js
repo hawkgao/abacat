@@ -54,6 +54,7 @@ const assets = {
   "/desktop-cache.mjs": [js, "cache-view.mjs", "desktop-cache.mjs"],
   "/cache-view.mjs": [js, "cache-view.mjs"],
   "/session-format.mjs": [js, "session-format.mjs"],
+  "/session-insights.mjs": [js, "session-insights.mjs"],
   "/session-view.mjs": [js, "session-view.mjs"],
   "/session.css": ["text/css; charset=utf-8", "session.css"],
   "/mobile.js": [js, "core-ui.mjs", "core-controls.mjs", "mobile-view.mjs", "mobile.js"],
@@ -730,7 +731,16 @@ function createServer({ dataDir, origin, revision = null, trustedProxy = false, 
       const cacheCountsOnly = countsRequested(params);
       if (cacheCountsOnly) params.delete("cache");
       const options = { ...usageOptions(), cacheCountsOnly };
-      const read = pathname.endsWith("/cache") ? readCache : readSessions;
+      let read = pathname.endsWith("/cache") ? readCache : readSessions;
+      if (read === readSessions && params.has("names")) {
+        if (role !== "admin" || req.headers.authorization !== undefined || !validFetchSite(req)) {
+          throw new HttpError(403, "需要管理员登录。");
+        }
+        if (params.getAll("names").length !== 1 || params.get("names") !== "1") throw new HttpError(400, "请选择显示名称。");
+        params.delete("names");
+        options.dataDir = dataDir;
+        read = require("./session-insights.js").namedSessions;
+      }
       const result = read(params, options);
       return json(res, 200, result, req.headers["accept-encoding"] ?? "",
         { replacer: cacheCountsOnly ? countsReplacer : undefined });
@@ -771,6 +781,38 @@ function createServer({ dataDir, origin, revision = null, trustedProxy = false, 
     }
     if (isGuest) {
       throw new HttpError(403, "匿名模式下不允许此操作。");
+    }
+    if (pathname === prefix + "/session-ai" || pathname === prefix + "/usage/session-diagnosis") {
+      context.path = pathname;
+      if (role !== "admin" || req.headers.authorization !== undefined || !validFetchSite(req)) {
+        throw new HttpError(403, "需要管理员登录。");
+      }
+      const ai = require("./session-ai.js");
+      if (pathname === prefix + "/session-ai") {
+        if (req.url !== pathname) throw new HttpError(400, "设置地址不能带参数。");
+        if (method === "GET") return json(res, 200, ai.readSettings(dataDir));
+        if (method === "DELETE") return json(res, 200, ai.deleteSettings(dataDir));
+        if (method === "PUT") {
+          const body = await readObject(req);
+          if (Object.keys(body).some(key => !["baseURL", "model", "apiKey"].includes(key))) {
+            throw new HttpError(400, "请检查模型设置。");
+          }
+          return json(res, 200, ai.saveSettings(dataDir, body));
+        }
+      } else if (method === "GET" || method === "POST") {
+        const { diagnosis, analysisCost } = require("./session-insights.js");
+        const body = method === "POST" ? await readObject(req) : null;
+        if (body && (Object.keys(body).length !== 1 || !["zh", "en"].includes(body.language))) {
+          throw new HttpError(400, "请选择分析语言。");
+        }
+        const result = diagnosis(url.searchParams, usageOptions());
+        if (body) {
+          result.ai = await ai.analyzeSession(dataDir, result.summary, body.language);
+          result.ai.costUSD = analysisCost(result.ai);
+        }
+        return json(res, 200, result);
+      }
+      throw new HttpError(405, "不支持此请求方式。");
     }
     if (method === "GET" && pathname === prefix + "/usage/year-review") {
       context.path = pathname;

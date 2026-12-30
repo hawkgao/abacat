@@ -5,7 +5,7 @@
 [![Node](https://img.shields.io/badge/node-%E2%89%A5%2022.15-339933.svg)](https://nodejs.org/)
 [![Platforms](https://img.shields.io/badge/platform-macOS%20%7C%20Windows%20%7C%20Ubuntu-lightgrey.svg)](#快速开始)
 
-[English](README.md) · 简体中文　|　[快速开始](#快速开始) · [工具与技能](#工具与技能) · [多设备使用](#多设备使用) · [开发与部署](#开发与部署) · [使用指南](#使用指南)
+[English](README.md) · 简体中文　|　[快速开始](#快速开始) · [升级](#升级) · [工具与技能](#工具与技能) · [多设备使用](#多设备使用) · [开发与部署](#开发与部署) · [使用指南](#使用指南)
 
 **Token 花在哪儿？AI 调用了哪些 MCP 服务、Skill 和内置工具？**
 
@@ -65,6 +65,32 @@ https://github.com/koven2049/abacat/archive/refs/heads/main.zip
 4. **登录看板**　首次启动时设置并确认密码。用浏览器打开终端显示的网址，登录后查看「用量」。
 
 账房猫启动时采集一次，此后每 15 分钟自动采集。关闭终端后仍会运行。重启电脑后，请再次运行启动命令，或[设置登录自启](docs/maintenance.zh.md#日常操作)。
+
+## 升级
+
+使用原来的系统账户和数据目录，保留账本、密码和设备授权。只在浏览器查看看板的用户，等管理员升级后刷新网页即可。
+
+**交给 AI 助手**　把下面这段话发给能在本机执行命令的助手。
+
+```text
+请把本机账房猫升级到公开仓库 main 的最新版。先识别安装方式和运行目录，阅读新版 docs/maintenance.zh.md 的「更新与卸载」。
+保留历史数据、密码、设备授权、名称共享选择、端口和登录自启。不要覆盖本地修改或重复安装。
+升级后核对版本、原网址和采集状态。若本机只负责采集，请核对连接和定时同步，不要另开看板。
+https://github.com/koven2049/abacat/archive/refs/heads/main.zip
+```
+
+**手动升级本机看板**
+
+- **ZIP 安装**　[下载新版 ZIP](https://github.com/koven2049/abacat/archive/refs/heads/main.zip) 并解压到新目录。如果开过[登录自启](docs/maintenance.zh.md#日常操作)，先在旧目录取消自启。然后在旧目录运行 `node bin/abacat.js stop`，在新目录运行 `node bin/abacat.js start`。沿用原来的端口和 HTTPS 参数，按原设置恢复自启。确认历史用量正常后再移除旧程序。
+- **Git 安装**　如果使用默认启动参数，且原目录在 `main` 分支、没有本地修改，可在原目录用一行命令升级并重启。适用于 macOS、Linux、Windows 命令提示符和 PowerShell 7 及以上。
+
+  ```sh
+  git pull --ff-only && node bin/abacat.js stop && node bin/abacat.js start
+  ```
+
+在新版本目录运行 `node bin/abacat.js --version` 和 `node bin/abacat.js status`，再刷新看板核对历史用量。其他安装方式见 [Mac 独立托管](docs/dashboard-deploy.zh.md#升级)、[轻量采集端](docs/maintenance.zh.md#mac-轻量客户端)和[命令行更新](docs/maintenance.zh.md#更新与卸载)。
+
+要显示其他电脑的项目名和会话标题，请先更新看板，再更新采集端。名称同步默认关闭。核对 `node bin/abacat.js connect status` 的目标后，可在采集端运行 `node bin/abacat.js connect share-names` 仅向主看板共享。[第二看板和撤回方法](docs/ledger.zh.md#在另一台机器上查看项目名和会话标题)
 
 ## 多设备使用
 

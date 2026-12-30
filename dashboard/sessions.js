@@ -1,6 +1,6 @@
 "use strict";
 
-const { dayBounds, hourMs, validReportModel } = require("../lib/ledger-query.js");
+const { dayBounds, hourMs, hourStart, validReportModel } = require("../lib/ledger-query.js");
 const { sessionId, counters, addCounters } = require("../lib/session-report.js");
 const { addCache, emptyCache } = require("../lib/cache-usage.js");
 const { validSessionUsage, validSessionMetrics } = require("../lib/snapshot.js");
@@ -168,9 +168,18 @@ function indexLocalSessions(report) {
   return index;
 }
 
+function addUsage(groups, key, entry) {
+  const usage = groups.get(key) ?? { totalTokens: 0, requests: 0, costUSD: null, costPartial: false };
+  usage.totalTokens += entry.totalTokens;
+  usage.requests += entry.requests;
+  if (entry.costUSD != null) usage.costUSD = (usage.costUSD ?? 0) + entry.costUSD;
+  usage.costPartial ||= entry.costPartial;
+  groups.set(key, usage);
+}
+
 function readSessions(params, { incoming, prefs = {}, now = Date.now(), includeScope = false, cacheCountsOnly,
   staleAfterSeconds = defaultStaleAfterSeconds, includeTasks = false, includeToolPeers = false,
-  includeLastSync = false } = {}) {
+  includeLastSync = false, includeProfile = false } = {}) {
   const { id, agent, device, model, rolling, range, bounds, from, to, today, scoped } = selection(params, now);
   includeScope ||= scoped;
   const reports = deviceReports({ ...range, incoming, device, prefs, sessions: { id },
@@ -180,6 +189,7 @@ function readSessions(params, { incoming, prefs = {}, now = Date.now(), includeS
   const devices = [];
   const taskSessions = [];
   const toolPeers = [];
+  const profile = includeProfile && id ? { models: new Map(), hours: new Map() } : null;
   const syncSources = [];
   let selected, partial = false;
   for (const report of reports) {
@@ -197,6 +207,7 @@ function readSessions(params, { incoming, prefs = {}, now = Date.now(), includeS
     }
     if (includeTasks && report.kind !== "local" && Array.isArray(report.taskSessions)) {
       taskSessions.push({ deviceId: report.id, entries: report.taskSessions,
+        ...(report.kind === "https" && report.signedAuthorized ? { readTaskNames: report.readTaskNames } : {}),
         ...(report.kind === "peer" ? { peer: report.peerName, revision: report.revision, lastSync: report.lastSync } : {}) });
     }
     if (!source.lastSync) partial = true;
@@ -226,6 +237,11 @@ function readSessions(params, { incoming, prefs = {}, now = Date.now(), includeS
           group.model = entry.model ?? group.model;
         }
         addCounters(group, entry);
+        if (profile) {
+          // Snapshot entries represent usage segments, never individual prompts.
+          addUsage(profile.models, entry.model ?? null, entry);
+          addUsage(profile.hours, hourStart(entry.lastActive), entry);
+        }
         if (!counted.has(entry.key)) {
           counted.add(entry.key);
           addMetrics(group, metrics?.get(entry.key), rolling ? bounds : null, !!id, row.date, range);
@@ -256,7 +272,7 @@ function readSessions(params, { incoming, prefs = {}, now = Date.now(), includeS
   delete session.decodeMs;
   delete session.decodeTokens;
   if (session.reasoningTokens > session.outputTokens) delete session.reasoningTokens;
-  if (selected) {
+  if (selected && !profile) {
     const { enrichSession } = require("../lib/session-metrics.js");
     const details = enrichSession({ ...selected, from: bounds.start, to: bounds.end,
       totalTokens: session.totalTokens, outputTokens: session.outputTokens });
@@ -270,7 +286,7 @@ function readSessions(params, { incoming, prefs = {}, now = Date.now(), includeS
     }
     Object.assign(session, details);
   }
-  return { session };
+  return { session, ...(includeToolPeers ? { toolPeers } : {}), ...(profile ? { profile } : {}) };
 }
 
-module.exports = { readSessions, readCache };
+module.exports = { readSessions, readCache, selection };

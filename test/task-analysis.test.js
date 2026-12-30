@@ -827,6 +827,47 @@ test("task snapshot syncs desensitized metadata, merges projects and stays idemp
   assert.equal(legacyReport.categories.find((row) => row.id === 7).tokens, 700 + 400);
 });
 
+test("session analysis links parent titles without merging costs or leaking metadata to the model", async t => {
+  const f = fixture(t);
+  const { now } = seedSessions(t, f);
+  await syncTaskHistory(f.db, { now });
+  f.fact({ source: "codex", session: "s-main", time: now - 2 * 3600_000, total: 24, cost: 2.83 });
+  f.db.prepare("UPDATE task_sessions SET title = ? WHERE session = ?").run("Independent title", "s-main");
+  f.db.prepare("UPDATE task_sessions SET title = ? WHERE session = ?").run("Review code", "s-child");
+  f.db.prepare("INSERT INTO task_sessions(file_id, source, session, parent) VALUES (?,?,?,?)")
+    .run("nested", "codex", "s-nested", "s-child");
+  f.fact({ source: "codex", session: "s-nested", time: now - 5000, total: 18, cost: 0.05 });
+  const { namedSessions, diagnosis } = require("../dashboard/session-insights.js");
+  const { sessions, taskSessions } = namedSessions(paramsFor(now), { dataDir: f.dataDir });
+  assert.equal(taskSessions, undefined);
+  const child = sessions.find(row => row.id === taskKey(f.device, "codex", "s-child"));
+  const main = sessions.find(row => row.id === taskKey(f.device, "codex", "s-main"));
+  const nested = sessions.find(row => row.id === taskKey(f.device, "codex", "s-nested"));
+  assert.equal(nested.identity.parentId, child.id);
+  assert.equal(nested.identity.parentTitle, "Review code");
+  assert.equal(nested.identity.rootTitle, "Independent title");
+  assert.equal(nested.identity.projectId, main.identity.projectId);
+  assert.equal(child.identity.parentId, main.id);
+  assert.equal(child.identity.parentTitle, "Independent title");
+  assert.equal(child.identity.projectName, "alpha-local");
+  assert.equal(child.costUSD, 0.125);
+  assert.equal(main.costUSD, 3.08);
+  const mainResult = diagnosis(paramsFor(now, { id: main.id }), {});
+  assert.equal(mainResult.summary.activeHours, 2);
+  assert.equal(mainResult.summary.peakHourCostUSD, 2.83);
+  assert.equal(mainResult.peak.start, now - 2 * 3600_000);
+  assert.equal(mainResult.models[0].costUSD, 3.08);
+  assert.equal(sessions.find(row => row.totalTokens === 700).identity.title, null);
+  assert.doesNotMatch(JSON.stringify(sessions), /github.com|s-child|s-main/);
+  const detail = paramsFor(now, { id: child.id });
+  const result = diagnosis(detail, {});
+  assert.equal(result.models[0].costUSD, 0.125);
+  assert.equal(result.summary.totalTokens, 500);
+  assert.doesNotMatch(JSON.stringify(result.summary), /alpha|Independent|test-model|codex|[a-f0-9]{32}/);
+  assert.throws(() => diagnosis(detail, { prefs: { [f.device]: { hidden: true } } }), { statusCode: 404 });
+  assert.throws(() => diagnosis(paramsFor(now), {}), { statusCode: 400 });
+});
+
 test("task APIs enforce public, guest and admin access", async (t) => {
   const f = fixture(t);
   const { now } = seedSessions(t, f);
@@ -885,6 +926,29 @@ test("task APIs enforce public, guest and admin access", async (t) => {
   assert.equal(adminLogin.status, 200);
   const adminCookie = (adminLogin.headers.getSetCookie?.() || [adminLogin.headers.get("set-cookie")])
     .map((value) => value.split(";")[0]).join("; ");
+  const namedURL = `${origin}/api/v1/usage/sessions?${query}&names=1`;
+  const aiURL = `${origin}/api/v1/session-ai`;
+  const detailURL = `${origin}/api/v1/usage/session-diagnosis?${paramsFor(now, { id: taskKey(f.device, "codex", "s-main") })}`;
+  const headers = { Cookie: adminCookie, Origin: origin, "Content-Type": "application/json" };
+  for (const url of [namedURL, aiURL, detailURL]) {
+    assert.equal((await fetch(url)).status, 401);
+    assert.equal((await fetch(url, { headers: { Cookie: guestCookie } })).status, 403);
+    assert.equal((await fetch(url, { headers: { ...headers, "Sec-Fetch-Site": "cross-site" } })).status, 403);
+    assert.equal((await fetch(url, { headers })).status, 200);
+  }
+  const named = await (await fetch(namedURL, { headers })).json();
+  assert.ok(named.sessions.some(row => row.identity.title === "修复流水线构建失败"));
+  const apiPost = body => fetch(detailURL, { headers, method: "POST", body: JSON.stringify(body) });
+  assert.equal((await apiPost({ language: "en" })).status, 400);
+  const ai = require("../dashboard/session-ai.js");
+  const explain = t.mock.method(ai, "analyzeSession", async (_, summary, language) => {
+    assert.equal(summary.costUSD, 0.25);
+    assert.equal(language, "en");
+    return { model: "demo", text: "Parsed locally.", cached: false, inputTokens: 123, outputTokens: 12 };
+  });
+  assert.equal((await apiPost({ language: "en", prompt: "untrusted" })).status, 400);
+  assert.equal((await apiPost({ language: "en" })).status, 200);
+  assert.equal(explain.mock.calls.length, 1);
   assert.equal((await fetch(`${origin}/api/v1/tasks`, { headers: { Cookie: adminCookie } })).status, 400);
   const adminRes = await fetch(`${origin}/api/v1/tasks?${query}`, { headers: { Cookie: adminCookie } });
   assert.equal(adminRes.status, 200);

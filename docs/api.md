@@ -232,6 +232,11 @@ the selected day. `daily` still provides the preceding interval.
 
 ## Session analysis
 
+Desktop admins can add `names=1` to a session list request. Each row gets an `identity` with nullable `projectId`, `projectName`, `title`, `parentId`, `parentTitle` and `rootTitle`. Parent references identify the immediate parent. Nested sessions can also carry the root title. Costs stay per session. Guests, external tokens and widgets cannot access names or the following routes.
+
+- `GET /api/v1/session-ai` returns `{baseURL, model, hasKey}`. Same-origin `PUT` accepts `{baseURL, model, apiKey}`. An empty key retains the saved key only at the same URL. Use `DELETE` to remove settings. Requires loopback or the configured HTTPS dashboard.
+- `GET /api/v1/usage/session-diagnosis` requires a session detail query with an ID and dates. Returns numeric statistics in `summary`, costs by model in `models` and the highest-cost hour in `peak` when available. Same-origin `POST` accepts only `{"language":"zh"}` or `{"language":"en"}`, rebuilds the summary from the ledger and sends only those statistics to the configured model. It adds `ai` with text, model, input/output token counts, cache status and the estimated analysis cost in `costUSD`.
+
 Signed-in administrators can request `GET /api/v1/usage/sessions?from=YYYY-MM-DD&to=YYYY-MM-DD`.
 To open the session list, send `preset` (`today`, `24h`, `yesterday`, `7d`, `30d`, `90d`) or add
 `scope=1` to paired `from` and `to` dates. Both accept an optional `device` and return
@@ -282,6 +287,12 @@ anonymized session `key`, source, project hash and kind, task category, parent s
 last times, `turnsKnown`, and per-local-date turn counts in `turns`. It contains no titles,
 project names, paths or conversation text. Older senders and size-limited snapshots can omit
 these fields. Matching sessions are counted as missing logs.
+
+Private names require opt-in on the sending computer for each dashboard. After a complete signed
+snapshot advertises `X-Aiusage-Task-Names: v1`, a separate signed HTTPS `PATCH` to the same URL
+uses that header, the latest snapshot's `requestId` and `sentAt`, and `names`. The latter contains
+`projects` and `titles` keyed by known IDs or is `null` to withdraw. A newer snapshot invalidates
+the previous names.
 
 When the sender enables `pushTo.taskNames` for an SSH destination, the envelope carries
 `taskNames` alongside `report` on the final part only. Its `projects` and `titles` maps use the

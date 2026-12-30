@@ -5,6 +5,9 @@ instance.env
 *.sqlite3*
 *.aiusage-signing.pem
 push-secret.key
+session-ai/
+session-ai-secret/
+snapshot-names-secret/
 /config/*
 !/config/deploy.cfg.example
 /node_modules/

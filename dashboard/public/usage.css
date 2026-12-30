@@ -498,3 +498,72 @@ circle.chart-token-line, .chart-token-point { fill: var(--metric-token); }
   .source-table th, .source-table td { padding-inline: .28rem; }
   .source-table, .daily-table { font-size: .8125rem; }
 }
+
+#session-find, .insight-actions, .provider-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: .5rem;
+}
+#session-find { margin: .5rem 0 .7rem; }
+#session-find :is(select, input, button), #sessions .insight-actions button {
+  min-height: var(--session-control-height, 2.75rem);
+  font-size: var(--font-control);
+  padding: .3rem .6rem;
+}
+#session-find select { min-width: 0; width: min(100%, 14rem); }
+#session-find input { flex: 1 1 14rem; max-width: 25rem; min-width: 0; }
+#session-config { margin-inline-start: auto; }
+.session-identity {
+  display: block;
+  font-weight: 650;
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+.session-row .session-identity { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.session-row .session-identity + strong {
+  display: block;
+  font-weight: 400;
+  font-size: var(--font-caption);
+  color: var(--muted);
+}
+.session-row-name:has(.session-identity) { min-width: 0; }
+.session-detail .session-identity { font-size: var(--font-section, 1.125rem); }
+.session-identity + .session-title { color: var(--muted); font-size: var(--font-body); font-weight: 500; }
+.insight-actions { margin-top: .75rem; color: var(--muted); overflow-wrap: anywhere; font-size: var(--font-caption); }
+#sessions .insight-actions button { border: 1px solid var(--line); color: var(--accent); font-weight: 600; }
+#sessions .insight-actions button:hover { background: var(--soft); border-color: var(--accent); }
+#sessions .insight-actions button:disabled { opacity: .6; cursor: progress; }
+#sessions .insight-actions [data-diagnose="ai"] { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+#sessions .insight-actions [data-diagnose="ai"]:hover { background: var(--accent-hover); }
+.session-findings {
+  margin-top: .65rem;
+  padding: .8rem 1rem;
+  border-inline-start: .18rem solid var(--accent);
+  background: var(--surface-alt);
+  font-size: var(--font-body);
+  overflow-wrap: anywhere;
+}
+.session-findings ul { margin: .55rem 0 0; padding-inline-start: 1.1rem; }
+.session-findings li + li { margin-top: .3rem; }
+.session-findings h3 { margin: .85rem 0 .35rem; font-size: 1rem; }
+.session-findings .ai-text { white-space: pre-wrap; }
+#session-provider {
+  width: min(28rem, 94vw);
+  margin: auto;
+  border-radius: .85rem;
+  background: var(--surface);
+  color: var(--text);
+  border: 1px solid var(--line);
+  padding: 1.25rem;
+}
+#session-provider::backdrop { background: rgb(0 0 0 / 38%); }
+#session-provider form, #session-provider label { display: grid; gap: .85rem; min-width: 0; }
+#session-provider label { gap: .2rem; }
+#session-provider h2 { font-size: 1.25rem; }
+#session-provider p { font-size: var(--font-caption); }
+.provider-actions { justify-content: flex-end; }
+.provider-actions [data-remove] { margin-inline-end: auto; }
+@media (max-width: 38rem) {
+  #session-find select, #session-find input { flex: 1 1 100%; max-width: none; }
+}
