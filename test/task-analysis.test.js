@@ -7,6 +7,7 @@ const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
 const test = require("node:test");
+const { zstdCompressSync } = require("node:zlib");
 const { DatabaseSync } = require("node:sqlite");
 const { openLedger, put, revision } = require("../lib/ledger-store.js");
 const { syncTaskHistory, readLocalTasks, taskSnapshot, taskNames, validTaskName, projectInfo } = require("../lib/task-history.js");
@@ -611,6 +612,37 @@ test("Kimi metadata keeps provider session IDs for workspace and legacy layouts"
   const second = local.get(taskKey(f.device, "kimi", "uuid-456"));
   assert.ok(second);
   assert.equal(second.turns, 1);
+});
+
+test("DSH metadata keeps prefixed parent session IDs linked to the real parent row", async (t) => {
+  const f = fixture(t);
+  const now = Date.now();
+  const parentId = "session-11111111-1111-4111-8111-111111111111";
+  const childId = "22222222-2222-4222-8222-222222222222";
+  const bareParentId = "33333333-3333-4333-8333-333333333333";
+  const bareChildId = "44444444-4444-4444-8444-444444444444";
+  const transcript = (directory, session, parentSession) => {
+    const file = path.join(f.env.AIUSAGE_DSH_DIR, "project", directory, "session.v4.jsonl.zstd");
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    const event = { type: "session", id: session, cwd: f.root, time: now, ...(parentSession ? { parentSession } : {}) };
+    fs.writeFileSync(file, zstdCompressSync(Buffer.from(JSON.stringify(event) + "\n")));
+  };
+  transcript(parentId, parentId);
+  transcript(childId, childId, parentId);
+  transcript(bareParentId, bareParentId);
+  transcript(bareChildId, bareChildId, bareParentId);
+  await syncTaskHistory(f.db, { sources: ["dsh"], now });
+  const local = readLocalTasks(f.db, f.device);
+  const parent = local.get(taskKey(f.device, "dsh", parentId));
+  const child = local.get(taskKey(f.device, "dsh", childId));
+  assert.ok(parent);
+  assert.ok(child);
+  assert.equal(child.parent, parent.key, "prefixed parent links to its actual usage session");
+  const bareParent = local.get(taskKey(f.device, "dsh", bareParentId));
+  const bareChild = local.get(taskKey(f.device, "dsh", bareChildId));
+  assert.ok(bareParent);
+  assert.ok(bareChild);
+  assert.equal(bareChild.parent, bareParent.key, "unprefixed parent links remain intact");
 });
 
 test("task session costs merge selected child usage and preserve zero, partial and unknown amounts", async (t) => {
