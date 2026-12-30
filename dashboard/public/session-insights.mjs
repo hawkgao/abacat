@@ -32,6 +32,23 @@ function projectLabel(identity, t) {
     ? t("项目 ", "Project ") + identity.projectId.slice(0, 6) : t("未归属", "Unassigned"));
 }
 
+function shortId(id) {
+  return "#" + id.slice(0, 6);
+}
+
+function parentLabel(value, t) {
+  return t("上级 ", "Parent ") + value;
+}
+
+export function matchesSessionSearch(row, query, masked, t) {
+  const q = query.trim().toLowerCase();
+  if (!q) return true;
+  const i = row.identity;
+  return [row.id, shortId(row.id), i?.parentId, i?.parentId && parentLabel(shortId(i.parentId), t),
+    i && projectLabel(i, t), ...(masked ? [] : [i?.title, i?.parentTitle, i?.rootTitle])]
+    .some(value => value?.toLowerCase().includes(q));
+}
+
 function findings({ models, summary: s, peak, ai }, f, t) {
   const signals = s.tools;
   const notes = [];
@@ -235,20 +252,17 @@ export function createInsights({ api, byId, language, t, notify, onFilter }) {
       updateMask();
     },
     matches(row) {
-      const i = row.identity;
-      if (project.value && (i?.projectId ?? "-") !== project.value) return false;
-      const q = search.value.trim().toLowerCase();
-      return !q || [row.id, "#" + row.id.slice(0, 6), i && projectLabel(i, t), ...(masked ? [] : [i?.title, i?.parentTitle, i?.rootTitle])]
-        .some(value => value?.toLowerCase().includes(q));
+      if (project.value && (row.identity?.projectId ?? "-") !== project.value) return false;
+      return matchesSessionSearch(row, search.value, masked, t);
     },
     filtered: () => !!(project.value || search.value),
     label(row, detail = false) {
       const i = row.identity;
       if (!i) return "";
-      const id = "#" + row.id.slice(0, 6);
-      const parent = i.parentId && ((!masked && i.parentTitle) || "#" + i.parentId.slice(0, 6));
+      const id = shortId(row.id);
+      const parent = i.parentId && ((!masked && i.parentTitle) || shortId(i.parentId));
       const title = (!masked && i.title) || (parent ? t("子会话", "Child session") : t("未命名会话", "Untitled session"));
-      const line = [projectLabel(i, t), title, parent && t("上级 ", "Parent ") + parent,
+      const line = [projectLabel(i, t), title, parent && parentLabel(parent, t),
         !masked && i.rootTitle && t("主会话 ", "Root ") + i.rootTitle,
         (detail || !i.title || masked) && id].filter(Boolean).join(" · ");
       return `<span class="session-identity" title="${escape(line)}">${escape(line)}</span>`;

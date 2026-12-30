@@ -2,6 +2,10 @@
 
 [简体中文](docs/CHANGELOG.zh.md)
 
+## 1.7.1 - 2026-12-30
+
+- Fix desktop session search missing direct children when searching by parent ID.
+
 ## 1.7.0 - 2026-12-30
 
 - Find desktop sessions by project, title or short ID. Inspect costs and tool activity locally or request an explanation with your own model key.

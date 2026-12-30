@@ -7,6 +7,7 @@ const { test } = require("node:test");
 const { setImmediate: flushEvents } = require("node:timers/promises");
 const { renderUsagePanel } = require("../dashboard/usage-panel.js");
 const { createDesktopSessions, sessionDatesForPreset } = require("../dashboard/public/desktop-sessions.mjs");
+const { matchesSessionSearch } = require("../dashboard/public/session-insights.mjs");
 const { desktopSessionFilters } = require("../dashboard/public/usage-view.mjs");
 const { dailyUsage, hourlyUsage, sumUsage } = require("../dashboard/public/usage-math.mjs");
 
@@ -132,6 +133,23 @@ test("desktop drill-down carries the applied dates and device while adding its o
     { sessionEntry: "device", sessionId: "peer1", sessionLabel: "Other device" }),
   { ...base, device: "peer1", label: "Other device" });
   assert.deepEqual(desktopSessionFilters({ ...panel, activeDevice: "" }), { from, to });
+});
+
+test("session search finds children by their direct parent ID even when the parent is outside the list", () => {
+  const parentId = "ab12cd345678";
+  const child = { id: "123456789abc", identity: { parentId } };
+  const sibling = { id: "789abcdef012", identity: { parentId, parentTitle: "Design review" } };
+  const rows = [child, sibling, { id: "ef0123456789", identity: { parentId: child.id } }, { id: "111111" }];
+  const find = (query, masked = false, t = zh => zh) => rows.filter(row => matchesSessionSearch(row, query, masked, t));
+  for (const query of ["ab12cd", " #AB12CD ", "上级 #ab12cd", parentId]) {
+    assert.deepEqual(find(query), [child, sibling]);
+  }
+  assert.deepEqual(find("Parent #ab12cd", true, (_, en) => en), [child, sibling]);
+  assert.deepEqual(find("#ab12cd", true), [child, sibling]);
+  assert.deepEqual(find("design review"), [sibling]);
+  assert.deepEqual(find("design review", true), []);
+  assert.deepEqual(find("#789abc"), [sibling]);
+  assert.deepEqual(find("#123456"), [child, rows[2]]);
 });
 
 test("desktop platform filtering uses registered choices and survives date, device, and evidence navigation", async () => {
